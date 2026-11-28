@@ -35,9 +35,10 @@ window.App = (function () {
   };
 
   // ---------- Dados ----------
-  // Lista padrão: canais gratuitos e públicos do Brasil (projeto aberto iptv-org).
-  // Para trocar a lista padrão, altere este link.
-  const LISTA_PADRAO = 'https://embedtv.my/api/epg_all';
+  // Lista padrão (opcional): link de uma lista .m3u que o app carrega ao abrir.
+  // Deixe vazio ('') para não carregar nenhuma. Exemplo gratuito de canais públicos:
+  //   'https://iptv-org.github.io/iptv/countries/br.m3u'
+  const LISTA_PADRAO = '';
   const fonteUrl = () => store.get('fonteUrl', LISTA_PADRAO);
 
   let dados = { aoVivo: [], filmes: [], series: [] };
@@ -267,11 +268,10 @@ window.App = (function () {
         <div class="bloco">
           <h2>Lista online</h2>
           <p>Link de uma lista <code>.m3u</code> / <code>.m3u8</code> ou de um <code>.json</code> no formato do <code>dados/conteudo.json</code>.
-          Ela é somada ao resto e você atualiza os canais sem gerar outro APK. Por padrão vem a lista gratuita de canais públicos do Brasil (iptv-org).</p>
+          Ela é somada ao resto e você atualiza os canais sem gerar outro APK. Exemplo gratuito de canais públicos do Brasil: <code>https://iptv-org.github.io/iptv/countries/br.m3u</code></p>
           <input class="campo focusable" id="campo-fonte" placeholder="https://..." value="${esc(fonteUrl())}">
           <div class="botoes">
             <button class="btn btn-primario focusable" id="btn-salvar-fonte">Salvar e recarregar</button>
-            <button class="btn btn-sec focusable" id="btn-padrao-fonte">Restaurar lista padrão</button>
             <button class="btn btn-ghost focusable" id="btn-limpar-fonte">Remover lista</button>
           </div>
         </div>
@@ -504,7 +504,6 @@ window.App = (function () {
   function ligarConfig() {
     const recarregar = async (msg) => { toast('Carregando…'); await carregarDados(); toast(msg); mostrar('config'); };
     $('#btn-salvar-fonte').onclick = () => { store.set('fonteUrl', $('#campo-fonte').value.trim()); recarregar('Conteúdo atualizado'); };
-    $('#btn-padrao-fonte').onclick = () => { store.set('fonteUrl', LISTA_PADRAO); recarregar('Lista padrão restaurada'); };
     $('#btn-limpar-fonte').onclick = () => { store.set('fonteUrl', ''); recarregar('Lista removida'); };
     $('#btn-salvar-tmdb').onclick = async () => {
       const k = $('#campo-tmdb').value.trim();
