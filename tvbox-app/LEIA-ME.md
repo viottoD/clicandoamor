@@ -24,12 +24,31 @@ Cada campo aceita:
 - **JSON / API** com uma lista de itens. O app reconhece campos como `name`/`title`/`nome`,
   `url`/`link`/`stream`, `logo`/`poster`/`capa`, `category`/`genre`, `description`/`overview`,
   `year`, e para séries `series`, `season`, `episode`. Em séries também entende nomes com `S01E02`;
+- **texto simples (.txt)** com um canal por linha (`Nome, https://link` ou `Nome | https://link`),
+  ou o nome numa linha e o link na linha de baixo. Linhas como `[Esportes]`, `== Esportes ==`
+  ou `Esportes:` viram categoria; um link de imagem (.png, .jpg) na mesma linha vira o logo;
 - **página de site** (HTML): o app abre a página e pega os links diretos de vídeo (`.m3u8`, `.mp4`,
   `.webm`...) e de listas `.m3u` que estiverem nela.
 
 No campo **Site**, transmissões (`.m3u8` e listas) vão para **Canais** e arquivos de vídeo (`.mp4`...)
 vão para **Filmes**. O nome vem do texto do link e a categoria do título da página. Players embutidos
 (iframe) e vídeos que o site só carrega por script não são lidos.
+
+### Arquivo guardado no aparelho
+
+Em **Ajustes → Arquivo do aparelho (.txt)**, escolha a seção (TV ao vivo, Filmes ou Séries),
+clique em **Abrir arquivo** e escolha um `.txt`, `.m3u` ou `.json` da TV box ou do celular
+(pendrive, Downloads etc.). O conteúdo fica guardado no app; para trocar, abra o arquivo de novo.
+Exemplo de `.txt`:
+
+```
+[Notícias]
+Canal Notícias, https://exemplo.com/noticias.m3u8
+
+[Esportes]
+Esporte Um
+https://exemplo.com/esporte1.m3u8
+```
 
 Para deixar links fixos de fábrica (todos os aparelhos e o APK), preencha `FONTES_PADRAO`
 em `js/app.js`. Exemplo gratuito de canais públicos: `https://iptv-org.github.io/iptv/countries/br.m3u`.

@@ -6,6 +6,7 @@
          categoria/category/group/genero/genre · descricao/description/overview/sinopse · ano/year
          séries: serie/series/show · temporada/season · episodio/episode
      - JSON no mesmo formato do dados/conteudo.json (aoVivo / filmes / series)
+     - texto simples (.txt) com nome e link por linha
      - página de site (HTML): pega os links diretos de vídeo e de listas .m3u que estiverem na página
    Tudo que vier do link de Filmes vira filme, do link de Séries vira série, e assim por diante. */
 window.Fontes = (function () {
@@ -158,6 +159,50 @@ window.Fontes = (function () {
     return M3U.itens(texto).map((i) => ({ ...i, descricao: '', ano: '', fundo: '', serie: '', temporada: 0, episodio: 0 }));
   }
 
+  // ---- Texto simples (.txt) ----
+  /* Entende listas escritas à mão, um canal por linha ou nome e link em linhas seguidas:
+       Globo News, https://...m3u8          Nome | https://...      https://... Nome
+       Nome do canal
+       https://...
+     Linhas como "[Esportes]", "== Esportes ==", "# Esportes", "Categoria: Esportes" ou "Esportes:" viram categoria.
+     Se a linha tiver também um link de imagem (.png, .jpg...), ele vira o logo. */
+  const RE_URL = /(?:https?|rtmp|rtsp):\/\/[^\s"'<>|,;]+/gi;
+  const ehImagem = (u) => /\.(png|jpe?g|gif|webp|svg|ico)(\?|$)/i.test(u);
+  const limparNome = (s) => s.replace(/^\s*(?:\d+\s*[.)\-:]\s+)?[\s\-–—:;,|=>*•#]*/, '').replace(/[\s\-–—:;,|=<>*•]+$/, '').replace(/^["']|["']$/g, '').trim();
+
+  function categoriaDaLinha(l) {
+    let m;
+    if ((m = /^\[(.+)\]$/.exec(l)) || (m = /^=+\s*(.+?)\s*=+$/.exec(l)) || (m = /^-{2,}\s*(.+?)\s*-{2,}$/.exec(l))
+      || (m = /^#+\s*(.+)$/.exec(l)) || (m = /^(?:categoria|category|grupo|group|genero|gênero)\s*[:=]\s*(.+)$/i.exec(l))
+      || (m = /^(.+?):$/.exec(l))) return m[1].trim();
+    return '';
+  }
+
+  function itensDoTexto(texto) {
+    const itens = [];
+    let grupo = '', nomePendente = '';
+    for (const bruta of texto.split(/\r?\n/)) {
+      const l = bruta.trim();
+      if (!l || /^\/\//.test(l)) continue;
+      const urls = l.match(RE_URL) || [];
+      const video = urls.find((u) => !ehImagem(u));
+      if (!video) {
+        const cat = categoriaDaLinha(l);
+        if (cat) { grupo = cat; nomePendente = ''; continue; }
+        if (urls.length) continue; // linha só com imagem
+        if (nomePendente) grupo = nomePendente; // duas linhas de texto seguidas: a primeira era categoria
+        nomePendente = limparNome(l);
+        continue;
+      }
+      let resto = l;
+      urls.forEach((u) => { resto = resto.replace(u, ' '); });
+      const nome = limparNome(resto) || nomePendente || nomeDoArquivo(video) || 'Canal ' + (itens.length + 1);
+      nomePendente = '';
+      itens.push({ nome, url: video.replace(/[.)\]]+$/, ''), logo: urls.find(ehImagem) || '', grupo, numero: 0, tvgId: '', descricao: '', ano: '', fundo: '', serie: '', temporada: 0, episodio: 0 });
+    }
+    return itens;
+  }
+
   // ---- Página de site (HTML) ----
   const EXT_VIDEO = /\.(m3u8|mp4|webm|mkv|mov|ts|mpd)(\?[^"'\s<>]*)?$/i;
   const EXT_LISTA = /\.m3u(\?[^"'\s<>]*)?$/i;
@@ -263,22 +308,35 @@ window.Fontes = (function () {
     let texto;
     try { texto = await baixarComProxy(url); }
     catch (e) { throw new Error(explicarErro(e, url)); }
+    return interpretar(texto, url, tipo);
+  }
 
+  // Lê o conteúdo de um arquivo escolhido no aparelho (.txt, .m3u, .json)
+  function lerTexto(texto, tipo) { return interpretar(texto, location.href, tipo); }
+
+  async function interpretar(texto, url, tipo) {
     let itens, guia = [];
-    const t = texto.trim();
+    const t = String(texto || '').replace(/^\uFEFF/, '').trim();
     if (t.startsWith('#EXTM3U') || /#EXTINF/i.test(t.slice(0, 5000))) {
       itens = itensDoM3u(t);
       guia = M3U.linkGuia(t);
     } else if (ehHtml(t)) {
       itens = await itensDoHtml(t, url);
       if (!itens.length) throw new Error('Li a página do site, mas não achei links diretos de vídeo (.m3u8, .mp4) nem listas .m3u nela. Players embutidos ou vídeos carregados por script não são lidos.');
+    } else if (!/^[\[{]/.test(t)) {
+      itens = itensDoTexto(t);
+      if (!itens.length) {
+        const inicio = t.slice(0, 80).replace(/\s+/g, ' ');
+        throw new Error('Não achei links de vídeo (http...) nesse conteúdo. Ele não é uma lista .m3u, um JSON nem um texto com links. Começo: "' + inicio + '"');
+      }
     } else {
       let json;
-      try { json = JSON.parse(t.replace(/^\uFEFF/, '')); }
+      try { json = JSON.parse(t); }
       catch {
-        const inicio = t.slice(0, 80).replace(/\s+/g, ' ');
-        throw new Error('O link não devolveu uma lista .m3u nem um JSON. Começo da resposta: "' + inicio + '"');
+        itens = itensDoTexto(t);
+        if (!itens.length) throw new Error('O conteúdo parece JSON, mas está com erro de formatação e não tem links que eu consiga ler.');
       }
+      if (json !== undefined) {
       // Formato do dados/conteudo.json (aoVivo/filmes/series com temporadas). Outros JSON passam pelo leitor genérico.
       const formatoProprio = json && !Array.isArray(json) && (
         (Array.isArray(json.aoVivo) && json.aoVivo.some((c) => c && Array.isArray(c.canais))) ||
@@ -288,9 +346,10 @@ window.Fontes = (function () {
         const d = { aoVivo: json.aoVivo || [], filmes: json.filmes || [], series: json.series || [] };
         const total = d.aoVivo.reduce((n, c) => n + (c.canais || []).length, 0) + d.filmes.length + d.series.length;
         return { dados: d, total };
-      }
+        }
       itens = itensDoJson(json);
       if (!itens.length) throw new Error('Li o JSON da API, mas não achei links de vídeo (http...) nele. Recebi ' + resumoJson(json) + '.');
+      }
     }
     if (!itens.length) throw new Error('Li a lista, mas não encontrei nenhum item com link de vídeo.');
     let dados;
@@ -303,5 +362,5 @@ window.Fontes = (function () {
     return { dados, total, guia };
   }
 
-  return { ler, baixar, limparLink };
+  return { ler, lerTexto, baixar, limparLink };
 })();

@@ -17,6 +17,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -34,6 +35,8 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private boolean ehTv;
+    private ValueCallback<Uri[]> arquivoEscolhido;
+    private static final int PEDIDO_ARQUIVO = 7;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -63,7 +66,24 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " ClicTV/1.0");
 
         web.setWebViewClient(new WebViewClient());
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            // Botão "Abrir arquivo" em Ajustes: abre o seletor de arquivos do Android
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (arquivoEscolhido != null) arquivoEscolhido.onReceiveValue(null);
+                arquivoEscolhido = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                try {
+                    startActivityForResult(Intent.createChooser(i, "Escolha o arquivo"), PEDIDO_ARQUIVO);
+                } catch (ActivityNotFoundException e) {
+                    arquivoEscolhido = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         web.addJavascriptInterface(new Ponte(), "AndroidApp");
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
@@ -174,6 +194,17 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) esconderBarras();
+    }
+
+    @Override
+    protected void onActivityResult(int pedido, int resultado, Intent dados) {
+        if (pedido == PEDIDO_ARQUIVO && arquivoEscolhido != null) {
+            Uri u = (resultado == RESULT_OK && dados != null) ? dados.getData() : null;
+            arquivoEscolhido.onReceiveValue(u != null ? new Uri[]{u} : null);
+            arquivoEscolhido = null;
+            return;
+        }
+        super.onActivityResult(pedido, resultado, dados);
     }
 
     @Override

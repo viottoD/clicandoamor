@@ -47,6 +47,9 @@ window.App = (function () {
     return f;
   }
   const statusFontes = {}; // tv/filmes/series -> { ok, texto }
+  const arquivos = () => store.get('arquivos', []); // [{ nome, tipo, texto }] abertos do aparelho
+  const statusArquivos = [];
+  let tipoArquivo = 'tv';
   let statusGuia = null;     // { ok, texto }
   let guiasDasListas = [];   // links de guia que vieram no cabeçalho das listas .m3u
 
@@ -117,6 +120,16 @@ window.App = (function () {
       }
     }));
     resultados.forEach((d) => { if (d) base = juntar(base, d); });
+    // Arquivos abertos do aparelho (.txt, .m3u, .json)
+    statusArquivos.length = 0;
+    for (const [n, a] of arquivos().entries()) {
+      try {
+        const r = await Fontes.lerTexto(a.texto, a.tipo);
+        statusArquivos[n] = { ok: true, texto: r.total + (a.tipo === 'series' ? ' série(s)' : a.tipo === 'filmes' ? ' filme(s)' : ' canal(is)') + ' carregado(s)' };
+        if (r.guia && r.guia.length) guiasDasListas.push(...r.guia);
+        base = juntar(base, r.dados);
+      } catch (e) { statusArquivos[n] = { ok: false, texto: e.message }; }
+    }
     const falhas = Object.keys(statusFontes).filter((k) => statusFontes[k] && !statusFontes[k].ok);
     if (falhas.length) toast('Não consegui ler: ' + falhas.map((k) => NOMES_FONTE[k]).join(', ') + '. Veja em Ajustes.');
     // Junta categorias de canais com o mesmo nome (ex.: "Notícias" do arquivo e da lista)
@@ -336,7 +349,7 @@ window.App = (function () {
           ${Object.keys(NOMES_FONTE).map((tipo) => {
             const st = statusFontes[tipo];
             return `<label class="fonte"><span class="fonte-nome">${NOMES_FONTE[tipo]}</span>
-              <input class="campo focusable" id="fonte-${tipo}" placeholder="${tipo === 'site' ? 'Endereço de uma página com vídeos (https://...)' : 'Link da lista de ' + NOMES_FONTE[tipo].toLowerCase() + ' (.m3u, JSON ou site)'}" value="${esc(fontes()[tipo])}" autocomplete="off">
+              <input class="campo focusable" id="fonte-${tipo}" placeholder="${tipo === 'site' ? 'Endereço de uma página com vídeos (https://...)' : 'Link da lista de ' + NOMES_FONTE[tipo].toLowerCase() + ' (.m3u, .txt, JSON ou site)'}" value="${esc(fontes()[tipo])}" autocomplete="off">
               ${st ? `<span class="fonte-status ${st.ok ? 'ok' : 'erro'}">${st.ok ? '✓ ' : '✕ '}${esc(st.texto)}</span>` : ''}</label>`;
           }).join('')}
           <label class="fonte"><span class="fonte-nome">Guia de programação (EPG)</span>
@@ -347,6 +360,25 @@ window.App = (function () {
             <button class="btn btn-primario focusable" id="btn-salvar-fontes">Salvar e carregar</button>
             <button class="btn btn-ghost focusable" id="btn-limpar-fontes">Limpar tudo</button>
           </div>
+        </div>
+        <div class="bloco">
+          <h2>Arquivo do aparelho (.txt)</h2>
+          <p>Abra um arquivo <code>.txt</code>, <code>.m3u</code> ou <code>.json</code> guardado na TV box ou no celular.
+          No <code>.txt</code>, escreva um canal por linha (<code>Nome, https://link</code>) ou o nome numa linha e o link na de baixo.
+          Uma linha como <code>[Esportes]</code> vira categoria. Escolha antes em qual seção os itens vão entrar:</p>
+          <div class="tipos" id="arq-tipos">
+            ${['tv', 'filmes', 'series'].map((t) => `<button class="chip focusable${t === tipoArquivo ? ' ativo' : ''}" data-arq-tipo="${t}">${NOMES_FONTE[t]}</button>`).join('')}
+          </div>
+          <div class="botoes">
+            <button class="btn btn-primario focusable" id="btn-abrir-arquivo">Abrir arquivo</button>
+          </div>
+          <input type="file" id="arq-input" accept=".txt,.m3u,.m3u8,.json,text/plain" hidden>
+          ${arquivos().map((a, n) => {
+            const st = statusArquivos[n];
+            return `<div class="fonte"><span class="fonte-nome">${esc(a.nome)} · ${NOMES_FONTE[a.tipo]}</span>
+              ${st ? `<span class="fonte-status ${st.ok ? 'ok' : 'erro'}">${st.ok ? '✓ ' : '✕ '}${esc(st.texto)}</span>` : ''}
+              <div class="botoes"><button class="btn btn-ghost focusable" data-remover-arquivo="${n}">Remover arquivo</button></div></div>`;
+          }).join('')}
         </div>
         <div class="bloco">
           <h2>Meus links</h2>
@@ -595,7 +627,7 @@ window.App = (function () {
       store.set('fontes', f); store.set('fonteUrl', '');
       recarregar('Fontes carregadas');
     };
-    $('#btn-limpar-fontes').onclick = () => { store.set('fontes', { tv: '', filmes: '', series: '', epg: '' }); store.set('fonteUrl', ''); EPG.limparCache(); recarregar('Fontes removidas'); };
+    $('#btn-limpar-fontes').onclick = () => { store.set('fontes', { tv: '', filmes: '', series: '', site: '', epg: '' }); store.set('fonteUrl', ''); EPG.limparCache(); recarregar('Fontes removidas'); };
     $('#btn-salvar-tmdb').onclick = async () => {
       const k = $('#campo-tmdb').value.trim();
       if (!k) { toast('Cole a chave antes de salvar'); return; }
@@ -612,13 +644,31 @@ window.App = (function () {
       TMDB.limparCache(); await carregarDados(); toast('Buscando capas e sinopses…'); mostrar('config');
     };
     $('#btn-remover-tmdb').onclick = () => { TMDB.definir(''); recarregar('Chave removida'); };
+    $$('#arq-tipos [data-arq-tipo]').forEach((b) => { b.onclick = () => {
+      tipoArquivo = b.dataset.arqTipo;
+      $$('#arq-tipos .chip').forEach((c) => c.classList.toggle('ativo', c === b));
+    }; });
+    $('#btn-abrir-arquivo').onclick = () => $('#arq-input').click();
+    $('#arq-input').onchange = async (e) => {
+      const arq = e.target.files && e.target.files[0]; if (!arq) return;
+      const texto = await arq.text();
+      try { await Fontes.lerTexto(texto, tipoArquivo); }
+      catch (err) { toast('Não consegui ler o arquivo: ' + err.message); return; }
+      const lista = arquivos().filter((a) => a.nome !== arq.name || a.tipo !== tipoArquivo);
+      lista.push({ nome: arq.name, tipo: tipoArquivo, texto });
+      try { localStorage.setItem('clictv:arquivos', JSON.stringify(lista)); }
+      catch { toast('O arquivo é grande demais para guardar no aparelho. Use um link em Minhas fontes.'); return; }
+      recarregar('Arquivo carregado');
+    };
     $('#btn-limpar-hist').onclick = () => { store.set('progresso', {}); toast('Histórico limpo'); };
     $('#btn-limpar-fav').onclick = () => { store.set('favoritos', []); toast('Minha lista limpa'); };
-    $('#tela-config').addEventListener('click', (e) => {
+    $('#tela-config').onclick = (e) => {
+      const ra = e.target.closest('[data-remover-arquivo]');
+      if (ra) { const l = arquivos(); l.splice(+ra.dataset.removerArquivo, 1); store.set('arquivos', l); recarregar('Arquivo removido'); return; }
       const b = e.target.closest('[data-remover-link]'); if (!b) return;
       const meus = store.get('meusLinks', []); meus.splice(+b.dataset.removerLink, 1); store.set('meusLinks', meus);
       recarregar('Link removido');
-    });
+    };
   }
 
   // ---------- Cliques globais (delegação) ----------
