@@ -1,10 +1,14 @@
 # ClicTV — app de TV para TV box (Android)
 
-Player de IPTV próprio: menu lateral, TV ao vivo com pré-visualização, filmes, séries
+Player de IPTV próprio, com visual no estilo do Myflix: menu no topo, destaque grande, fileiras de capas,
+canais com categorias na lateral, filmes, séries
 (temporadas/episódios), favoritos, "continuar assistindo", busca e navegação 100% pelo
 controle remoto. **Não vem com canais nem filmes** — você coloca os seus links.
 
 ## Onde colocar os links
+
+**Opção 0 — direto no app:** botão **+** no topo (ou Ajustes → Meus links). Escolha Canal, Filme
+ou Episódio de série, cole o link e pronto. Fica salvo no aparelho.
 
 **Opção 1 — editar o arquivo:** `dados/conteudo.json`
 Troque cada `COLE_AQUI_...` pelo link (`.m3u8`, `.mp4`...). Itens marcados `[Exemplo]`

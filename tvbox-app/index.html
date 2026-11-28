@@ -7,31 +7,67 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <div id="app">
-    <!-- MENU LATERAL -->
-    <nav id="menu">
-      <div class="logo">Clic<span>TV</span></div>
-      <button class="menu-item focusable" data-tela="inicio"><i>⌂</i><span>Início</span></button>
-      <button class="menu-item focusable" data-tela="aovivo"><i>📡</i><span>Ao Vivo</span></button>
-      <button class="menu-item focusable" data-tela="filmes"><i>🎬</i><span>Filmes</span></button>
-      <button class="menu-item focusable" data-tela="series"><i>📺</i><span>Séries</span></button>
-      <button class="menu-item focusable" data-tela="favoritos"><i>★</i><span>Favoritos</span></button>
-      <button class="menu-item focusable" data-tela="busca"><i>⌕</i><span>Buscar</span></button>
-      <button class="menu-item focusable" data-tela="config"><i>⚙</i><span>Ajustes</span></button>
-      <div class="relogio" id="relogio">--:--</div>
-    </nav>
+  <!-- MENU NO TOPO -->
+  <nav class="topnav" id="topnav">
+    <div class="logo">Clic<span>TV</span></div>
+    <div class="nav-links">
+      <button class="nav-link menu-item focusable" data-tela="inicio">Início</button>
+      <button class="nav-link menu-item focusable" data-tela="aovivo">Canais</button>
+      <button class="nav-link menu-item focusable" data-tela="filmes">Filmes</button>
+      <button class="nav-link menu-item focusable" data-tela="series">Séries</button>
+      <button class="nav-link menu-item focusable" data-tela="favoritos">Minha lista</button>
+    </div>
+    <div class="nav-right">
+      <button class="btn-icon menu-item focusable" data-tela="busca" title="Buscar">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      </button>
+      <button class="btn-icon focusable" id="btn-add" title="Adicionar link">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="btn-icon menu-item focusable" data-tela="config" title="Ajustes">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+      </button>
+      <span class="relogio" id="relogio">--:--</span>
+    </div>
+  </nav>
 
-    <!-- CONTEÚDO -->
-    <main id="conteudo">
-      <section class="tela" id="tela-inicio"></section>
-      <section class="tela" id="tela-aovivo"></section>
-      <section class="tela" id="tela-filmes"></section>
-      <section class="tela" id="tela-series"></section>
-      <section class="tela" id="tela-favoritos"></section>
-      <section class="tela" id="tela-busca"></section>
-      <section class="tela" id="tela-config"></section>
-      <section class="tela" id="tela-detalhe"></section>
-    </main>
+  <!-- TELAS -->
+  <main id="conteudo">
+    <section class="tela" id="tela-inicio"></section>
+    <section class="tela" id="tela-aovivo"></section>
+    <section class="tela" id="tela-filmes"></section>
+    <section class="tela" id="tela-series"></section>
+    <section class="tela" id="tela-favoritos"></section>
+    <section class="tela" id="tela-busca"></section>
+    <section class="tela" id="tela-config"></section>
+    <section class="tela" id="tela-detalhe"></section>
+  </main>
+
+  <!-- JANELA: ADICIONAR LINK -->
+  <div class="modal-fundo oculto" id="modal-add">
+    <div class="modal">
+      <div class="modal-topo"><h3>Adicionar link</h3><button class="btn-icon focusable" data-fechar-modal>✕</button></div>
+      <div class="modal-corpo">
+        <div class="tipos" id="add-tipos">
+          <button class="chip focusable ativo" data-tipo="canal">Canal</button>
+          <button class="chip focusable" data-tipo="filme">Filme</button>
+          <button class="chip focusable" data-tipo="episodio">Episódio de série</button>
+        </div>
+        <label>Nome<input class="campo focusable" id="add-nome" placeholder="Ex.: Meu canal"></label>
+        <label>Link do vídeo (.m3u8, .mp4)<input class="campo focusable" id="add-url" placeholder="https://..."></label>
+        <label>Imagem (logo ou capa, opcional)<input class="campo focusable" id="add-img" placeholder="https://..."></label>
+        <label id="add-cat-l">Categoria<input class="campo focusable" id="add-cat" placeholder="Ex.: Notícias"></label>
+        <div class="linha oculto" id="add-ep">
+          <label>Série<input class="campo focusable" id="add-serie" placeholder="Nome da série"></label>
+          <label>Temporada<input class="campo focusable" id="add-temp" inputmode="numeric" value="1"></label>
+          <label>Episódio<input class="campo focusable" id="add-epn" inputmode="numeric" value="1"></label>
+        </div>
+      </div>
+      <div class="modal-acoes">
+        <button class="btn btn-ghost focusable" data-fechar-modal>Cancelar</button>
+        <button class="btn btn-primario focusable" id="add-salvar">Adicionar</button>
+      </div>
+    </div>
   </div>
 
   <!-- PLAYER EM TELA CHEIA -->
@@ -42,7 +78,7 @@
       <div class="pi-sub" id="pi-sub"></div>
       <div class="pi-barra"><div id="pi-progresso"></div></div>
       <div class="pi-tempo" id="pi-tempo"></div>
-      <div class="pi-dica">OK: pausar · ◀ ▶: voltar/avançar 10s · ▲ ▼: trocar canal · Voltar: sair</div>
+      <div class="pi-dica">OK: pausar · ◀ ▶: voltar/avançar 10s · ▲ ▼: próximo/anterior · Voltar: sair</div>
     </div>
     <div id="player-msg" class="oculto"></div>
     <div id="player-carregando" class="oculto"><div class="spinner"></div></div>

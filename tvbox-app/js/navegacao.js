@@ -14,7 +14,9 @@ window.Nav = (function () {
   }
 
   function candidatos() {
-    return [...document.querySelectorAll('.focusable')].filter(visivel);
+    // Com uma janela aberta, só navega dentro dela
+    const raiz = document.querySelector('.modal-fundo:not(.oculto)') || document;
+    return [...raiz.querySelectorAll('.focusable')].filter(visivel);
   }
 
   function focar(el, opts = {}) {
