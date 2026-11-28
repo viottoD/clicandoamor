@@ -30,6 +30,12 @@ iptv-org (`https://iptv-org.github.io/iptv/countries/br.m3u`). Em **Ajustes** vo
 trocar por outro link, **Remover lista** ou **Restaurar lista padrão**. A escolha fica salva
 no aparelho. Para mudar a lista padrão de fábrica, altere `LISTA_PADRAO` em `js/app.js`.
 
+## Capas e sinopses automáticas (TMDB)
+Em **Ajustes → Capas e sinopses (TMDB)** cole sua chave gratuita do TMDB (themoviedb.org →
+Configurações → API). O app passa a preencher capa, fundo, sinopse, ano, gênero e nota dos
+filmes e séries pelo nome. Campos que você já preencheu não são trocados, então deixe
+`capa` e `descricao` vazios no `conteudo.json` para o TMDB completar. O TMDB não fornece vídeos.
+
 ## Estrutura
 
 | Arquivo | O que é |
@@ -39,6 +45,7 @@ no aparelho. Para mudar a lista padrão de fábrica, altere `LISTA_PADRAO` em `j
 | `js/navegacao.js` | Navegação pelo controle remoto |
 | `js/player.js` | Player (HLS via `vendor/hls.min.js`, MP4 nativo) |
 | `js/m3u.js` | Leitor de listas M3U |
+| `js/tmdb.js` | Capas e sinopses automáticas pelo TMDB |
 | `servidor.js` | Back-end: serve o app e salva o painel admin |
 | `admin.html` | Painel para colar os links |
 

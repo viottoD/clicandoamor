@@ -107,6 +107,38 @@ window.App = (function () {
         ep.id = s.id + ':T' + t.numero + 'E' + ep.numero; ep.serie = s; ep.temporada = t.numero; porId[ep.id] = ep;
       }));
     });
+    completarComTmdb();
+  }
+
+  // ---------- Capas e sinopses automáticas (TMDB) ----------
+  function completarComTmdb() {
+    TMDB.enriquecer([...dados.filmes, ...dados.series], atualizarItemNaTela);
+  }
+  // Atualiza na hora os cartões que já estão na tela, sem perder o foco
+  function atualizarItemNaTela(item) {
+    $$(`[data-abrir="${CSS.escape(item.id)}"].card`).forEach((card) => {
+      const capa = $('.capa', card);
+      if (item.capa) {
+        capa.style.backgroundImage = `url('${urlCss(item.capa)}')`;
+        const sp = $('span', capa);
+        if (sp) sp.textContent = '';
+      }
+      const sub = $('.sub', card);
+      if (sub) sub.textContent = [item.ano, item.genero].filter(Boolean).join(' · ') || sub.textContent;
+    });
+    const hero = $('#tela-inicio .hero[data-id]');
+    if (hero && hero.dataset.id === item.id && telaAtual === 'inicio') {
+      const fundo = item.fundo || item.capa;
+      if (fundo) $('.hero-bg', hero).style.backgroundImage = `linear-gradient(rgba(11,11,15,.35),rgba(11,11,15,.35)),url('${urlCss(fundo)}')`;
+      if (item.descricao) $('.hero-desc', hero).textContent = item.descricao;
+      $('.hero-meta', hero).innerHTML = metaHtml(item);
+    }
+  }
+  function metaHtml(item) {
+    const partes = [item.ano, item.genero, item.duracao].filter(Boolean).map((m) => `<span>${esc(m)}</span>`);
+    if (item.nota) partes.unshift(`<span>★ ${esc(item.nota)}</span>`);
+    if (item.tipo === 'filme' && Player.linkValido(item.url)) partes.unshift('<span class="tag">Pronto para assistir</span>');
+    return partes.join('');
   }
 
   // ---------- Componentes ----------
@@ -148,16 +180,15 @@ window.App = (function () {
         .filter((v, i, arr) => arr.indexOf(v) === i && !v.id.startsWith('c:'));
       const minhaLista = favoritos.todos().map((id) => porId[id]).filter((i) => i && !i.id.startsWith('c:'));
       const fundo = destaque && (destaque.fundo || destaque.capa);
-      const meta = destaque ? [destaque.ano, destaque.genero, destaque.duracao].filter(Boolean) : [];
       const catsInicio = dados.aoVivo.filter((c) => c.canais && c.canais.length).slice(0, 4);
       return `
-        <section class="hero">
+        <section class="hero"${destaque ? ` data-id="${esc(destaque.id)}"` : ''}>
           <div class="hero-bg"${fundo ? ` style="background-image:linear-gradient(rgba(11,11,15,.35),rgba(11,11,15,.35)),url('${urlCss(fundo)}')"` : ''}></div>
           <div class="hero-fade"></div>
           <div class="hero-conteudo">
             <div class="hero-selo">${destaque ? 'Destaque' : 'Bem-vindo'}</div>
             <h1 class="hero-titulo">${destaque ? esc(destaque.titulo) : 'ClicTV'}</h1>
-            <div class="hero-meta">${destaque && Player.linkValido(destaque.url) ? '<span class="tag">Pronto para assistir</span>' : ''}${meta.map((m) => `<span>${esc(m)}</span>`).join('')}</div>
+            <div class="hero-meta">${destaque ? metaHtml(destaque) : ''}</div>
             <p class="hero-desc">${destaque ? esc(destaque.descricao || '') : 'Adicione seus links pelo botão + no topo, no arquivo dados/conteudo.json ou em Ajustes.'}</p>
             <div class="botoes">
               ${destaque ? `<button class="btn btn-play focusable" data-abrir="${esc(destaque.id)}">▶ Assistir</button>` : `<button class="btn btn-play focusable" data-acao="add">+ Adicionar link</button>`}
@@ -242,6 +273,19 @@ window.App = (function () {
             <button class="btn btn-primario focusable" id="btn-salvar-fonte">Salvar e recarregar</button>
             <button class="btn btn-sec focusable" id="btn-padrao-fonte">Restaurar lista padrão</button>
             <button class="btn btn-ghost focusable" id="btn-limpar-fonte">Remover lista</button>
+          </div>
+        </div>
+        <div class="bloco">
+          <h2>Capas e sinopses (TMDB)</h2>
+          <p>Com a chave do TMDB, o app preenche sozinho capa, fundo, sinopse, ano, gênero e nota dos filmes e séries que você cadastrar.
+          O TMDB só fornece informações, não vídeos. A chave é gratuita: crie uma conta em <code>themoviedb.org</code> e vá em Configurações → API.
+          Pode colar a "Chave da API" ou o "Token de leitura".</p>
+          <input class="campo focusable" id="campo-tmdb" placeholder="Cole aqui a chave do TMDB" value="${esc(TMDB.chave())}" autocomplete="off">
+          <p id="tmdb-status" style="margin-bottom:0">${TMDB.chave() ? 'Chave salva. Capas e sinopses são buscadas automaticamente.' : 'Nenhuma chave salva.'}</p>
+          <div class="botoes">
+            <button class="btn btn-primario focusable" id="btn-salvar-tmdb">Salvar chave</button>
+            <button class="btn btn-sec focusable" id="btn-atualizar-tmdb">Buscar capas de novo</button>
+            <button class="btn btn-ghost focusable" id="btn-remover-tmdb">Remover chave</button>
           </div>
         </div>
         <div class="bloco">
@@ -351,7 +395,7 @@ window.App = (function () {
           <div class="det-info">
             <div class="hero-selo">${ehSerie ? 'Série' : 'Filme'}</div>
             <h1 class="hero-titulo">${esc(item.titulo)}</h1>
-            <div class="hero-meta">${meta.map((m) => `<span>${esc(m)}</span>`).join('')}${ehSerie ? `<span>${(item.temporadas || []).length} temporada(s)</span>` : ''}</div>
+            <div class="hero-meta">${item.nota ? `<span>★ ${esc(item.nota)}</span>` : ''}${meta.map((m) => `<span>${esc(m)}</span>`).join('')}${ehSerie ? `<span>${(item.temporadas || []).length} temporada(s)</span>` : ''}</div>
             <p class="descricao">${esc(item.descricao || '')}</p>
             <div class="botoes">
               ${ehSerie ? '' : `<button class="btn btn-play focusable" id="btn-assistir">▶ ${cont ? 'Continuar' : 'Assistir'}</button>`}
@@ -462,6 +506,22 @@ window.App = (function () {
     $('#btn-salvar-fonte').onclick = () => { store.set('fonteUrl', $('#campo-fonte').value.trim()); recarregar('Conteúdo atualizado'); };
     $('#btn-padrao-fonte').onclick = () => { store.set('fonteUrl', LISTA_PADRAO); recarregar('Lista padrão restaurada'); };
     $('#btn-limpar-fonte').onclick = () => { store.set('fonteUrl', ''); recarregar('Lista removida'); };
+    $('#btn-salvar-tmdb').onclick = async () => {
+      const k = $('#campo-tmdb').value.trim();
+      if (!k) { toast('Cole a chave antes de salvar'); return; }
+      $('#tmdb-status').textContent = 'Testando a chave…';
+      const r = await TMDB.testar(k);
+      if (!r.ok) { $('#tmdb-status').textContent = r.erro; toast('Chave não aceita'); return; }
+      TMDB.definir(k);
+      $('#tmdb-status').textContent = 'Chave salva. Buscando capas e sinopses…';
+      toast('Chave do TMDB salva');
+      completarComTmdb();
+    };
+    $('#btn-atualizar-tmdb').onclick = async () => {
+      if (!TMDB.chave()) { toast('Salve uma chave primeiro'); return; }
+      TMDB.limparCache(); await carregarDados(); toast('Buscando capas e sinopses…'); mostrar('config');
+    };
+    $('#btn-remover-tmdb').onclick = () => { TMDB.definir(''); recarregar('Chave removida'); };
     $('#btn-limpar-hist').onclick = () => { store.set('progresso', {}); toast('Histórico limpo'); };
     $('#btn-limpar-fav').onclick = () => { store.set('favoritos', []); toast('Minha lista limpa'); };
     $('#tela-config').addEventListener('click', (e) => {

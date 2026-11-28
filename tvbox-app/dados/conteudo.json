@@ -43,10 +43,10 @@
       "fundo": "",
       "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
     },
-    { "titulo": "Filme 1", "ano": 2024, "genero": "Ação", "duracao": "", "descricao": "Descrição do filme.", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
-    { "titulo": "Filme 2", "ano": 2024, "genero": "Comédia", "duracao": "", "descricao": "Descrição do filme.", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
-    { "titulo": "Filme 3", "ano": 2023, "genero": "Drama", "duracao": "", "descricao": "Descrição do filme.", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
-    { "titulo": "Filme 4", "ano": 2023, "genero": "Ação", "duracao": "", "descricao": "Descrição do filme.", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" }
+    { "titulo": "Filme 1", "ano": 2024, "genero": "Ação", "duracao": "", "descricao": "", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
+    { "titulo": "Filme 2", "ano": 2024, "genero": "Comédia", "duracao": "", "descricao": "", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
+    { "titulo": "Filme 3", "ano": 2023, "genero": "Drama", "duracao": "", "descricao": "", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
+    { "titulo": "Filme 4", "ano": 2023, "genero": "Ação", "duracao": "", "descricao": "", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" }
   ],
 
   "series": [
@@ -71,7 +71,7 @@
       "titulo": "Série 1",
       "ano": 2024,
       "genero": "Drama",
-      "descricao": "Descrição da série.",
+      "descricao": "",
       "capa": "",
       "fundo": "",
       "temporadas": [
