@@ -76,6 +76,12 @@ GitHub (Settings → Secrets and variables → Actions): `CLICTV_KEYSTORE_BASE64
 chave de teste diferente e, para atualizar, é preciso desinstalar a versão antiga antes.
 A chave nunca fica no repositório.
 
+**Celular e tablet:** o mesmo APK funciona no celular. Lá o app gira livremente (em pé ou
+deitado), deita sozinho ao abrir um vídeo e mostra controles de toque no player, com o botão
+**Espelhar na TV** (abre o "Transmitir / Espelhar tela" do Android) e **Outro app** (abre o
+vídeo no VLC, Web Video Caster etc., que podem transmitir para a TV ou Chromecast).
+Na TV box o app fica sempre deitado e é usado com o controle remoto.
+
 Projeto Android: `tvbox-app/android` (WebView simples, sem bibliotecas extras).
 
 > Use apenas links de conteúdo que você tem direito de assistir.

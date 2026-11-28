@@ -91,6 +91,9 @@ window.Player = (function () {
   function tocarAtual() {
     const item = lista[indice];
     $('pi-titulo').textContent = item.titulo;
+    $('pt-titulo').textContent = item.titulo;
+    $('pt-sub').textContent = item.sub || '';
+    ajustarToque();
     $('pi-sub').textContent = item.sub || '';
     $('pi-progresso').style.width = '0';
     $('pi-tempo').textContent = aoVivo ? '● AO VIVO' : '';
@@ -127,7 +130,9 @@ window.Player = (function () {
     pararPreview();
     lista = opts.lista; indice = opts.indice || 0; aoVivo = !!opts.aoVivo; aoFechar = opts.aoFechar || null;
     $('player').classList.remove('oculto');
+    if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(true); // celular: deita a tela
     tocarAtual();
+    if (ehToque()) mostrarToque();
     clearInterval(timerSalvar);
     timerSalvar = setInterval(salvarProgresso, 5000);
     Nav.interceptar(teclas);
@@ -139,6 +144,8 @@ window.Player = (function () {
     if (hls) { hls.destroy(); hls = null; }
     video.pause(); video.removeAttribute('src'); video.load();
     $('player').classList.add('oculto');
+    $('player-toque').classList.remove('visivel');
+    if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(false); // celular: volta a girar
     Nav.interceptar(null);
     if (aoFechar) aoFechar(lista[indice], indice);
   }
@@ -166,8 +173,83 @@ window.Player = (function () {
     return true;
   }
 
-  // Clique na tela do player (PC/mouse): mostra info / pausa
-  $('player').addEventListener('click', () => { mostrarInfo(); if (video.paused) video.play(); else video.pause(); });
+  // ---------- Controles de toque (celular/tablet) ----------
+  const ehToque = () => document.body.classList.contains('toque');
+  let timerToque = null;
+  function mostrarToque() {
+    $('player-toque').classList.add('visivel');
+    clearTimeout(timerToque);
+    timerToque = setTimeout(() => { if (!video.paused) $('player-toque').classList.remove('visivel'); }, 4000);
+  }
+  function ajustarToque() {
+    const varios = lista.length > 1;
+    $('pt-ant').classList.toggle('oculto', !varios);
+    $('pt-prox').classList.toggle('oculto', !varios);
+    $('pt-menos').classList.toggle('oculto', aoVivo);
+    $('pt-mais').classList.toggle('oculto', aoVivo);
+    ['pt-atual', 'pt-barra', 'pt-total'].forEach((id) => $(id).classList.toggle('oculto', aoVivo));
+    $('pt-aovivo').classList.toggle('oculto', !aoVivo);
+    $('pt-externo').classList.toggle('oculto', !(window.AndroidApp && window.AndroidApp.abrirExterno));
+    $('pt-barra').value = 0; $('pt-atual').textContent = '0:00'; $('pt-total').textContent = '';
+  }
+  function iconePlay() {
+    $('pt-ico-pausa').classList.toggle('oculto', video.paused);
+    $('pt-ico-play').classList.toggle('oculto', !video.paused);
+  }
+  video.addEventListener('play', iconePlay);
+  video.addEventListener('pause', () => { iconePlay(); if (ehToque()) mostrarToque(); });
+  video.addEventListener('timeupdate', () => {
+    if (aoVivo || !video.duration || arrastando) return;
+    $('pt-barra').value = Math.round(video.currentTime / video.duration * 1000);
+    $('pt-atual').textContent = fmt(video.currentTime);
+    $('pt-total').textContent = fmt(video.duration);
+  });
+  let arrastando = false;
+  $('pt-barra').addEventListener('input', () => {
+    arrastando = true; mostrarToque();
+    if (video.duration) $('pt-atual').textContent = fmt($('pt-barra').value / 1000 * video.duration);
+  });
+  $('pt-barra').addEventListener('change', () => {
+    if (video.duration) video.currentTime = $('pt-barra').value / 1000 * video.duration;
+    arrastando = false;
+  });
+
+  const INSTRUCOES_ESPELHAR = 'Para espelhar na TV:<br><small>Deslize o dedo de cima para baixo no celular e toque em <b>Transmitir</b>, <b>Espelhar tela</b> ou <b>Smart View</b>. A TV (ou o Chromecast) precisa estar na mesma rede Wi-Fi.</small>';
+  function espelhar() {
+    if (window.AndroidApp && window.AndroidApp.espelhar) {
+      if (!window.AndroidApp.espelhar()) mostrarMsg(INSTRUCOES_ESPELHAR);
+      return;
+    }
+    if (video.remote && video.remote.prompt) {
+      video.remote.prompt().catch(() => mostrarMsg(INSTRUCOES_ESPELHAR));
+      return;
+    }
+    mostrarMsg(INSTRUCOES_ESPELHAR);
+  }
+
+  const acoesToque = {
+    'pt-voltar': () => fechar(),
+    'pt-espelhar': espelhar,
+    'pt-externo': () => { const it = lista[indice]; if (it && !window.AndroidApp.abrirExterno(it.url)) App.toast('Nenhum app de vídeo encontrado'); },
+    'pt-play': () => { if (video.paused) video.play(); else video.pause(); },
+    'pt-menos': () => { video.currentTime = Math.max(0, video.currentTime - 10); },
+    'pt-mais': () => { video.currentTime += 10; },
+    'pt-ant': () => trocar(-1),
+    'pt-prox': () => trocar(1)
+  };
+  $('player').addEventListener('click', (e) => {
+    const b = e.target.closest('.pt-btn');
+    if (b && acoesToque[b.id]) { e.stopPropagation(); acoesToque[b.id](); mostrarToque(); return; }
+    if (e.target.closest('#pt-barra')) return;
+    if (ehToque()) {
+      // toque na tela: mostra/esconde os controles
+      if ($('player-toque').classList.contains('visivel')) $('player-toque').classList.remove('visivel');
+      else mostrarToque();
+      return;
+    }
+    // PC com mouse: mostra info e pausa/continua
+    mostrarInfo(); if (video.paused) video.play(); else video.pause();
+  });
 
   // ---------- Pré-visualização (tela Ao Vivo) ----------
   let previewEl = null, previewTimer = null;
@@ -191,5 +273,5 @@ window.Player = (function () {
     if (previewEl) { previewEl.pause(); previewEl.removeAttribute('src'); previewEl.load(); previewEl.remove(); previewEl = null; }
   }
 
-  return { abrir, fechar, preview, pararPreview, linkValido, get aberto() { return !$('player').classList.contains('oculto'); } };
+  return { espelhar, abrir, fechar, preview, pararPreview, linkValido, get aberto() { return !$('player').classList.contains('oculto'); } };
 })();

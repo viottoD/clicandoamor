@@ -2,8 +2,17 @@ package com.clictv.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.UiModeManager;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -17,17 +26,24 @@ import android.webkit.WebViewClient;
  * ClicTV: abre o app (pasta www dentro do APK) em tela cheia.
  * Como o app roda a partir de arquivos locais, o Android permite ler listas e vídeos
  * de qualquer servidor, sem o bloqueio (CORS) que existe no navegador.
+ *
+ * Orientação: na TV box fica sempre deitado; no celular/tablet gira livremente
+ * (respeitando a trava de rotação) e deita sozinho enquanto um vídeo está tocando.
  */
 public class MainActivity extends Activity {
 
     private WebView web;
+    private boolean ehTv;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        ehTv = detectarTv();
+        setRequestedOrientation(ehTv
+                ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B0B0F);
@@ -59,6 +75,14 @@ public class MainActivity extends Activity {
         esconderBarras();
     }
 
+    private boolean detectarTv() {
+        UiModeManager ui = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+        if (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) return true;
+        PackageManager pm = getPackageManager();
+        if (pm.hasSystemFeature("android.software.leanback")) return true;
+        return !pm.hasSystemFeature("android.hardware.touchscreen"); // TV box sem tela de toque
+    }
+
     /** Funções que o app (JavaScript) pode chamar. */
     private class Ponte {
         @JavascriptInterface
@@ -67,9 +91,61 @@ public class MainActivity extends Activity {
                 @Override public void run() { finish(); }
             });
         }
+
+        @JavascriptInterface
+        public boolean ehTv() { return ehTv; }
+
+        /** true = deitar a tela (vídeo tocando); false = voltar a girar livremente. */
+        @JavascriptInterface
+        public void paisagem(final boolean deitar) {
+            if (ehTv) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    setRequestedOrientation(deitar
+                            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+                }
+            });
+        }
+
+        /** Abre a tela de "Transmitir / Espelhar tela" do Android. Devolve false se o aparelho não tiver. */
+        @JavascriptInterface
+        public boolean espelhar() {
+            String[] telas = {
+                    "android.settings.CAST_SETTINGS",
+                    "android.settings.WIFI_DISPLAY_SETTINGS",
+                    Settings.ACTION_WIRELESS_SETTINGS
+            };
+            for (String acao : telas) {
+                try {
+                    Intent i = new Intent(acao);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    // tenta a próxima
+                }
+            }
+            return false;
+        }
+
+        /** Abre o vídeo em outro app (VLC, Web Video Caster, MX Player...), que pode transmitir para a TV. */
+        @JavascriptInterface
+        public boolean abrirExterno(String url) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(Uri.parse(url), "video/*");
+                Intent escolha = Intent.createChooser(i, "Abrir vídeo com");
+                escolha.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(escolha);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
     }
 
-    /** Botão Voltar do controle: fecha o player ou volta uma tela (o app decide quando sair). */
+    /** Botão Voltar do controle/celular: fecha o player ou volta uma tela (o app decide quando sair). */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {

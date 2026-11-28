@@ -191,21 +191,134 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Telas menores (720p / navegador / celular) */
+/* Mouse: realce ao passar por cima */
+@media (hover: hover) {
+  .card:hover { transform: scale(1.05); z-index: 4; }
+  .card:hover .capa { border-color: rgba(255,255,255,.4); }
+  .nav-link:hover, .cat:hover { color: var(--texto); }
+}
+
+/* Ícones do menu só aparecem no celular */
+.nav-link svg { display: none; }
+
+/* ---------- CONTROLES DE TOQUE DO PLAYER ---------- */
+#player-toque { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(rgba(0,0,0,.65), transparent 28%, transparent 68%, rgba(0,0,0,.75));
+  opacity: 0; pointer-events: none; transition: opacity .2s; }
+body.toque #player-toque { display: flex; }
+body.toque #player-info { display: none; }
+/* no celular a mensagem fica abaixo dos botões, para não cobri-los */
+body.toque #player-msg { top: auto; bottom: 96px; transform: translateX(-50%); max-width: 92%; z-index: 3; }
+#player-toque.visivel { opacity: 1; pointer-events: auto; }
+.pt-topo { display: flex; align-items: center; gap: 10px;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px)); }
+.pt-titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pt-titulo b, .pt-titulo small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-titulo b { font-size: 17px; }
+.pt-titulo small { font-size: 13px; color: #bbb; }
+.pt-btn { color: #fff; background: rgba(255,255,255,.16); border-radius: 999px; min-width: 44px; height: 44px; padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 600; flex: none; }
+.pt-btn:active { background: rgba(255,255,255,.3); }
+.pt-meio { display: flex; justify-content: center; align-items: center; gap: clamp(10px, 4vw, 28px); }
+.pt-btn.grande { width: 56px; height: 56px; padding: 0; font-size: 17px; }
+#pt-play { width: 74px; height: 74px; background: rgba(229,9,20,.92); }
+#pt-play svg { width: 30px; height: 30px; }
+.pt-base { display: flex; align-items: center; gap: 10px; font-size: 13px; font-variant-numeric: tabular-nums;
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+#pt-barra { flex: 1; min-width: 0; accent-color: var(--destaque); height: 28px; }
+.pt-aovivo { color: var(--destaque); font-weight: 700; letter-spacing: .04em; }
+@media (max-width: 560px) { .pt-texto span { display: none; } .pt-texto { padding: 0; width: 44px; } }
+
+/* ---------- TELAS MÉDIAS (tablet / notebook) ---------- */
 @media (max-width: 1100px) {
   :root { --lado: 28px; }
   .topnav { gap: 16px; }
   .nav-link { font-size: 15px; padding: 8px 10px; }
   .relogio { display: none; }
+  .canais-layout { grid-template-columns: 210px 1fr; gap: 20px; }
 }
+
+/* ---------- CELULAR (em pé) ---------- */
 @media (max-width: 760px) {
-  :root { --lado: 16px; }
-  .topnav { flex-wrap: wrap; height: auto; padding-block: 10px; gap: 8px; }
-  .nav-links { order: 3; flex: 0 0 100%; overflow-x: auto; }
-  .nav-right { margin-left: auto; }
-  .tela { padding-top: 120px; }
-  .canais-layout { grid-template-columns: 1fr; }
-  .lateral { position: relative; max-height: none; }
-  .det-conteudo { flex-direction: column; align-items: flex-start; }
-  .det-capa { width: 150px; }
+  :root { --lado: 16px; --topo: 56px; --menu-baixo: calc(62px + env(safe-area-inset-bottom, 0px)); }
+  .topnav { height: var(--topo); gap: 10px; background: rgba(11,11,15,.97); border-bottom: 1px solid var(--linha);
+    padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+  .logo { font-size: 22px; }
+  .nav-right { margin-left: auto; gap: 6px; }
+  .btn-icon { width: 38px; height: 38px; }
+  .btn-icon svg { width: 20px; height: 20px; }
+  /* menu vira barra fixa embaixo, com ícones */
+  .nav-links { position: fixed; left: 0; right: 0; bottom: 0; height: var(--menu-baixo); z-index: 25;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: rgba(18,18,24,.98); border-top: 1px solid var(--linha); }
+  .nav-link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 11px; padding: 6px 2px; border-radius: 0; text-align: center; }
+  .nav-link svg { display: block; width: 22px; height: 22px; }
+  .nav-link.ativo { color: var(--destaque); }
+  .nav-link.focado { background: transparent; color: var(--texto); }
+  .tela { padding: calc(var(--topo) + 14px) var(--lado) calc(var(--menu-baixo) + 24px); }
+  #tela-inicio, #tela-detalhe { padding: 0 0 calc(var(--menu-baixo) + 24px); }
+  .titulo-secao { font-size: 24px; }
+  .sub-secao { font-size: 14px; margin-bottom: 14px; }
+  /* destaque */
+  .hero { height: auto; min-height: 0; padding-top: calc(var(--topo) + 80px); }
+  .hero-conteudo { padding: 0 var(--lado) 44px; }
+  .hero-titulo { font-size: 30px; }
+  .hero-desc { font-size: 15px; margin-bottom: 16px; }
+  .hero-meta { font-size: 13px; }
+  .btn { padding: 10px 18px; font-size: 15px; }
+  .btn.focado { transform: none; }
+  /* fileiras e cartões */
+  .fileiras { margin-top: -24px; }
+  .fileira { margin-bottom: 22px; }
+  .fileira-titulo { font-size: 17px; }
+  .trilho { gap: 10px; padding: 6px var(--lado) 10px; }
+  .card { width: 118px; }
+  .card.largo { width: 196px; }
+  .card .capa span { font-size: 13px; }
+  .card .nome { font-size: 13px; }
+  .card .sub { font-size: 11.5px; }
+  .card.focado { transform: none; }
+  .card.focado .capa { box-shadow: 0 0 0 2px #fff; }
+  .grade { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 10px; }
+  .grade-canais { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
+  .chip { flex: none; font-size: 14px; padding: 7px 14px; }
+  /* canais: categorias viram uma faixa que rola para o lado */
+  .canais-layout { grid-template-columns: 1fr; gap: 14px; }
+  .lateral { position: static; max-height: none; padding: 6px; overflow-x: auto; overflow-y: hidden; border-radius: 12px; }
+  .lateral-titulo { display: none; }
+  #lv-cats { display: flex; gap: 6px; }
+  .cat { width: auto; flex: none; white-space: nowrap; padding: 8px 12px; font-size: 14px; }
+  /* detalhe */
+  .det-hero { min-height: 0; }
+  .det-conteudo { flex-direction: column; align-items: flex-start; gap: 16px; padding-top: calc(var(--topo) + 20px); }
+  .det-capa { width: 130px; }
+  .det-info .descricao { font-size: 15px; }
+  .episodios { gap: 6px; }
+  .episodio { font-size: 15px; padding: 12px 14px; }
+  /* ajustes e janelas */
+  .bloco { padding: 18px; }
+  .meu-link { flex-wrap: wrap; }
+  .meu-link .u { flex-basis: 100%; order: 3; }
   .modal-corpo .linha { grid-template-columns: 1fr; }
+  #toast { bottom: calc(var(--menu-baixo) + 16px); max-width: 90vw; text-align: center; font-size: 15px; }
+  /* player (TV/PC) em tela pequena */
+  #player-info { padding: 24px 20px; }
+  .pi-titulo { font-size: 22px; }
+  #player-msg { font-size: 16px; max-width: 90%; padding: 18px; }
+}
+
+/* ---------- CELULAR DEITADO (pouca altura) ---------- */
+@media (max-height: 520px) {
+  .hero { height: auto; min-height: 0; padding-top: calc(var(--topo) + 40px); }
+  .hero-conteudo { padding-bottom: 24px; }
+  .fileiras { margin-top: 0; }
+  .hero-titulo { font-size: 28px; }
+  .hero-desc { -webkit-line-clamp: 2; }
+  .det-hero { min-height: 0; }
+  .det-capa { width: 120px; }
+  .lateral { max-height: calc(100vh - var(--topo) - 24px); }
+  .pt-btn.grande { width: 48px; height: 48px; }
+  #pt-play { width: 62px; height: 62px; }
 }

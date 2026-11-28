@@ -368,7 +368,10 @@ window.App = (function () {
       catAtual = cats[i];
       $$('.cat', elCats).forEach((b) => b.classList.toggle('ativo', +b.dataset.cat === i));
       $('#lv-titulo').textContent = catAtual.categoria;
-      $('#lv-sub').textContent = catAtual.canais.length + ' canais · OK para assistir · ▲▼ troca de canal no player';
+      const n = catAtual.canais.length;
+      $('#lv-sub').textContent = n + (n === 1 ? ' canal' : ' canais') + (document.body.classList.contains('toque')
+        ? ' · toque para assistir'
+        : ' · OK para assistir · ▲▼ troca de canal no player');
       $('#lv-canais').innerHTML = catAtual.canais.map(cardCanal).join('') || '<div class="vazio">Nenhum canal aqui. Use o botão <b>+</b> para adicionar.</div>';
     };
     elCats.addEventListener('foco', (e) => { const b = e.target.closest('[data-cat]'); if (b) selecionar(+b.dataset.cat); });
@@ -621,6 +624,11 @@ window.App = (function () {
 
   // ---------- Início ----------
   async function iniciar() {
+    // Celular/tablet: ativa controles de toque. TV box: modo controle remoto.
+    const ehTv = !!(window.AndroidApp && window.AndroidApp.ehTv && window.AndroidApp.ehTv());
+    if (ehTv) document.body.classList.add('tv');
+    else if (window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('toque');
+    window.addEventListener('touchstart', () => { if (!ehTv) document.body.classList.add('toque'); }, { once: true, passive: true });
     relogio(); setInterval(relogio, 15000);
     await carregarDados();
     mostrar('inicio');
