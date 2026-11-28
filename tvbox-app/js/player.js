@@ -11,7 +11,7 @@ window.Player = (function () {
     return url && /^(https?|rtmp|rtsp|file):/i.test(url.trim()) && !/COLE_AQUI/i.test(url);
   }
 
-  const noApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const noApp = !!window.AndroidApp;
   const paginaHttps = location.protocol === 'https:';
   const hlsNativo = (el) => !!el.canPlayType('application/vnd.apple.mpegurl');
 
@@ -63,9 +63,13 @@ window.Player = (function () {
 
   const MOTIVOS = {
     http: 'Este canal usa link <b>http://</b>, que o navegador bloqueia em sites https (como o GitHub Pages).<br><small>No APK esse tipo de link vai funcionar. Para testar agora, use <code>node servidor.js</code> no computador.</small>',
-    rede: 'O servidor deste canal não respondeu ou bloqueia reprodução pelo navegador.<br><small>O canal pode estar fora do ar ou bloqueado fora do Brasil. Alguns funcionam só no APK.</small>',
+    rede: noApp
+      ? 'O servidor deste canal não respondeu.<br><small>O canal pode estar fora do ar, com o link errado ou bloqueado na sua região.</small>'
+      : 'O servidor deste canal não respondeu ou bloqueia reprodução pelo navegador.<br><small>O canal pode estar fora do ar ou bloqueado fora do Brasil. Alguns funcionam só no APK.</small>',
     tempo: 'O canal demorou demais para responder.<br><small>Provavelmente está fora do ar. Tente outro canal.</small>',
-    formato: 'Este formato de vídeo não é suportado pelo navegador.<br><small>No APK mais formatos serão aceitos.</small>'
+    formato: noApp
+      ? 'Este formato de vídeo não é suportado pelo aparelho.<br><small>Prefira links .m3u8 ou .mp4.</small>'
+      : 'Este formato de vídeo não é suportado pelo navegador.<br><small>No APK mais formatos serão aceitos.</small>'
   };
 
   function mostrarMsg(txt) { const m = $('player-msg'); m.innerHTML = txt; m.classList.toggle('oculto', !txt); }

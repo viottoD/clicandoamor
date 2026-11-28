@@ -1,0 +1,73 @@
+# Gera o APK do ClicTV para TV box sempre que algo muda na pasta tvbox-app.
+# O APK fica em: Releases (último) e também nos artefatos de cada execução.
+name: Gerar APK do ClicTV
+
+on:
+  push:
+    paths:
+      - 'tvbox-app/**'
+      - '.github/workflows/clictv-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # Opcional: chave fixa guardada nos segredos do repositório (Settings > Secrets and variables > Actions):
+      #   CLICTV_KEYSTORE_BASE64 (arquivo .keystore em base64) e CLICTV_KEYSTORE_PASSWORD
+      # Com ela, versões novas instalam por cima sem perder os links salvos. Sem ela, usa a chave de teste.
+      - name: Preparar chave de assinatura (se existir)
+        env:
+          CHAVE: ${{ secrets.CLICTV_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$CHAVE" ]; then
+            echo "$CHAVE" | base64 -d > "$RUNNER_TEMP/clictv.keystore"
+            echo "CLICTV_KEYSTORE_FILE=$RUNNER_TEMP/clictv.keystore" >> "$GITHUB_ENV"
+            echo "Usando a chave fixa dos segredos."
+          else
+            echo "Sem chave fixa: o APK sai com a chave de teste."
+          fi
+
+      - name: Compilar o APK
+        working-directory: tvbox-app/android
+        env:
+          CLICTV_KEYSTORE_PASSWORD: ${{ secrets.CLICTV_KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
+
+      - name: Renomear
+        run: cp tvbox-app/android/app/build/outputs/apk/release/app-release.apk ClicTV.apk
+
+      - name: Guardar o APK nesta execução
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClicTV-apk
+          path: ClicTV.apk
+
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: clictv-v${{ github.run_number }}
+          name: ClicTV ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            APK do ClicTV para TV box (uso pessoal).
+            Link fixo da versão mais nova: https://github.com/${{ github.repository }}/releases/latest/download/ClicTV.apk
+          files: ClicTV.apk

@@ -55,9 +55,27 @@ filmes e séries pelo nome. Campos que você já preencheu não são trocados, e
 | `servidor.js` | Back-end: serve o app e salva o painel admin |
 | `admin.html` | Painel para colar os links |
 
-## APK
-Só depois da sua aprovação. Plano: empacotar com Capacitor (Android), com
-`mediaPlaybackRequiresUserGesture=false`, ícone/banner para Android TV e botão Voltar físico
-(já tratado no código).
+## APK (TV box)
+
+O GitHub gera o APK sozinho (GitHub Actions) sempre que algo muda na pasta `tvbox-app`.
+
+- **Versão mais nova:** https://github.com/viottoD/clicandoamor/releases/latest/download/ClicTV.apk
+- **Todas as versões:** aba **Releases** do repositório.
+- **Andamento da compilação:** aba **Actions** do repositório (leva uns 3 a 5 minutos).
+
+**Instalar na TV box:** instale o app **Downloader** (Play Store da TV), abra, digite o link da
+versão mais nova e confirme a instalação. Na primeira vez o Android pede para permitir
+"instalar apps desconhecidos" para o Downloader.
+
+Dentro do APK as listas e vídeos são lidos direto pelo Android, sem o bloqueio (CORS) do
+navegador, e links `http://` funcionam.
+
+**Atualizar sem perder os links salvos (opcional):** cadastre uma chave fixa nos segredos do
+GitHub (Settings → Secrets and variables → Actions): `CLICTV_KEYSTORE_BASE64` (o arquivo
+`.keystore` em base64) e `CLICTV_KEYSTORE_PASSWORD`. Sem a chave fixa, cada APK sai com uma
+chave de teste diferente e, para atualizar, é preciso desinstalar a versão antiga antes.
+A chave nunca fica no repositório.
+
+Projeto Android: `tvbox-app/android` (WebView simples, sem bibliotecas extras).
 
 > Use apenas links de conteúdo que você tem direito de assistir.

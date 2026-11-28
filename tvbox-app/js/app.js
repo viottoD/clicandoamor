@@ -53,9 +53,7 @@ window.App = (function () {
   const porId = {};
 
   async function carregarFonte(url) {
-    const r = await fetch(url, { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const texto = await r.text();
+    const texto = await Fontes.baixar(url);
     if (texto.trim().startsWith('#EXTM3U') || /\.m3u8?(\?|$)/i.test(url)) return M3U.parse(texto);
     return JSON.parse(texto);
   }
@@ -600,8 +598,8 @@ window.App = (function () {
   });
 
   function sair() {
-    const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-    if (cap) cap.exitApp(); else toast('No APK o app fecha aqui');
+    if (window.AndroidApp) window.AndroidApp.sair();
+    else toast('No APK o app fecha aqui');
   }
 
   // Botão voltar físico do Android (quando virar APK com Capacitor)

@@ -8,6 +8,25 @@
      - JSON no mesmo formato do dados/conteudo.json (aoVivo / filmes / series)
    Tudo que vier do link de Filmes vira filme, do link de Séries vira série, e assim por diante. */
 window.Fontes = (function () {
+  /* Baixa um texto. Usa XMLHttpRequest porque, dentro do APK (arquivos locais),
+     o fetch() não lê arquivos do próprio app, e o XHR lê. No APK também não há bloqueio CORS. */
+  function baixar(url, tempo = 30000) {
+    return new Promise((ok, falha) => {
+      const x = new XMLHttpRequest();
+      x.open('GET', url, true);
+      x.timeout = tempo;
+      x.onload = () => {
+        // arquivos locais respondem com status 0
+        if ((x.status >= 200 && x.status < 300) || (x.status === 0 && x.responseText)) ok(x.responseText);
+        else { const e = new Error('HTTP ' + x.status); e.http = x.status; falha(e); }
+      };
+      x.onerror = () => { const e = new Error('rede'); e.rede = true; falha(e); };
+      x.ontimeout = () => { const e = new Error('tempo'); e.tempo = true; falha(e); };
+      x.send();
+    });
+  }
+  const noApp = () => !!window.AndroidApp;
+
   const CAMPOS = {
     nome: ['nome', 'name', 'title', 'titulo', 'título', 'channel', 'canal'],
     url: ['url', 'link', 'stream', 'stream_url', 'streamUrl', 'src', 'file', 'm3u8', 'video', 'play'],
@@ -105,8 +124,11 @@ window.Fontes = (function () {
 
   function explicarErro(e, url) {
     if (/^http:/i.test(url) && location.protocol === 'https:') return 'O link começa com http://, que o navegador bloqueia em sites https (como o GitHub Pages). No APK vai funcionar.';
-    if (e instanceof TypeError) return 'O servidor não deixou o app ler este link pelo navegador, ou está fora do ar. No APK esse bloqueio não existe.';
-    if (/^HTTP (\d+)/.test(e.message)) return 'O servidor respondeu com erro (' + e.message + '). Confira se o link está certo.';
+    if (e.tempo) return 'O servidor demorou demais para responder. Tente de novo mais tarde.';
+    if (e.rede) return noApp()
+      ? 'Não consegui acessar o link. Confira a internet da TV box e se o link está certo e no ar.'
+      : 'O servidor não deixou o app ler este link pelo navegador, ou está fora do ar. No APK esse bloqueio não existe.';
+    if (e.http) return 'O servidor respondeu com erro (HTTP ' + e.http + '). Confira se o link está certo.';
     return e.message;
   }
 
@@ -114,11 +136,8 @@ window.Fontes = (function () {
      tipo: 'tv' | 'filmes' | 'series'                                             */
   async function ler(url, tipo) {
     let texto;
-    try {
-      const r = await fetch(url, { cache: 'no-store' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      texto = await r.text();
-    } catch (e) { throw new Error(explicarErro(e, url)); }
+    try { texto = await baixar(url); }
+    catch (e) { throw new Error(explicarErro(e, url)); }
 
     let itens;
     const t = texto.trim();
@@ -140,5 +159,5 @@ window.Fontes = (function () {
     return { dados, total };
   }
 
-  return { ler };
+  return { ler, baixar };
 })();
