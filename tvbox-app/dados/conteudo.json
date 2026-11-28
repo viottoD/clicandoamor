@@ -162,7 +162,7 @@ id: 24h_naruto, image: https://img.faz-o-eli.online/24h.png, name: 24H Naruto Cl
 id: 24h_simpsons, image: https://img.faz-o-eli.online/24h.png, name: 24H Os Simpsons, categories: 0, 7, 2, preview: https://img.faz-o-eli.online/24h_simpsons.prev.png, url: https://469c090a08b040129dd72a4ac8198dec.ebtv.lat/24h_simpsons
 id: 24h_odeiachris, image: https://img.faz-o-eli.online/24h.png, name: 24H Todo Mundo Odeia o Cris, categories: 0, 7, preview: https://img.faz-o-eli.online/24h_odeiachris.prev.png, url: https://469c090a08b040129dd72a4ac8198dec.ebtv.lat/24h_odeiachris
 id: 24h_picapau, image: https://img.faz-o-eli.online/24h.png, name: 24H Pica Pau, categories: 0, 7, 2, preview: https://img.faz-o-eli.online/24h_picapau.prev.png, url: https://469c090a08b040129dd72a4ac8198dec.ebtv.lat/24h_picapau
-       ,}]
+       }]
   "filmes": [
     {
       "titulo": "[Exemplo] Big Buck Bunny",
