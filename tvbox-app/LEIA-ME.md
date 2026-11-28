@@ -21,7 +21,9 @@ foram lidos ou, se der erro, o motivo. Deixe em branco o que não for usar.
 
 Cada campo aceita:
 - lista **.m3u / .m3u8** (formato IPTV padrão; categorias vêm do `group-title`, logos do `tvg-logo`);
-- **JSON / API** com uma lista de itens. O app reconhece campos como `name`/`title`/`nome`,
+- **JSON / API** com uma lista de itens. O link não precisa terminar em `.json`: o app olha o que
+  o servidor respondeu (aceita também JSONP `callback({...})`, um JSON por linha e links relativos
+  como `/stream/1.m3u8`, que são completados com o endereço da API). O app reconhece campos como `name`/`title`/`nome`,
   `url`/`link`/`stream`, `logo`/`poster`/`capa`, `category`/`genre`, `description`/`overview`,
   `year`, e para séries `series`, `season`, `episode`. Em séries também entende nomes com `S01E02`;
 - **texto simples (.txt)** com um canal por linha (`Nome, https://link` ou `Nome | https://link`),

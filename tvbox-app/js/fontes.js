@@ -17,6 +17,7 @@ window.Fontes = (function () {
       const x = new XMLHttpRequest();
       x.open('GET', url, true);
       x.timeout = tempo;
+      if (/^https?:/i.test(url)) x.setRequestHeader('Accept', 'application/json, application/x-mpegurl, text/plain, */*;q=0.8');
       x.onload = () => {
         // arquivos locais respondem com status 0
         if ((x.status >= 200 && x.status < 300) || (x.status === 0 && x.responseText)) ok(x.responseText);
@@ -67,20 +68,23 @@ window.Fontes = (function () {
   // ---- Leitura de JSON de qualquer formato ----
   // Procura, em qualquer nível do JSON, objetos que tenham um link de vídeo.
   // O nome dos objetos "pais" (categoria, série, temporada) é levado junto para organizar.
-  const ehLink = (v) => typeof v === 'string' && /^(https?|rtmp|rtsp):\/\//i.test(v.trim());
+  let baseAtual = ''; // endereço da API que está sendo lida, para completar links relativos
+  const ehLink = (v) => typeof v === 'string' && (/^(https?|rtmp|rtsp):\/\//i.test(v.trim())
+    || (!!baseAtual && /^(\/\/|\/|\.\.?\/)?[^\s:"'<>]+\.(m3u8?|mp4|ts|mpd|webm|mkv|mov)(\?\S*)?$/i.test(v.trim())));
+  const completar = (v) => { v = v.trim(); try { return new URL(v, baseAtual || undefined).href; } catch { return v; } };
   const NOMES_LINK_EXTRA = ['hls', 'hls_url', 'm3u8_url', 'video_url', 'stream_link', 'streamURL', 'source', 'playback_url', 'live_url', 'direct_source'];
   const LISTAS_FONTES = ['sources', 'streams', 'urls', 'links', 'qualities', 'files'];
 
   function linkDe(o) {
     for (const k of [...CAMPOS.url, ...NOMES_LINK_EXTRA]) {
       const v = o[k];
-      if (ehLink(v)) return v.trim();
+      if (ehLink(v)) return completar(v);
       if (v && typeof v === 'object' && !Array.isArray(v)) { const d = linkDe(v); if (d) return d; } // {"stream": {"url": "..."}}
     }
     for (const k of LISTAS_FONTES) {                 // {"sources": [{"file": "..."}]}
       const v = o[k];
       if (Array.isArray(v)) for (const f of v) {
-        if (ehLink(f)) return f.trim();
+        if (ehLink(f)) return completar(f);
         if (f && typeof f === 'object') { const d = linkDe(f); if (d) return d; }
       }
     }
@@ -314,7 +318,26 @@ window.Fontes = (function () {
   // Lê o conteúdo de um arquivo escolhido no aparelho (.txt, .m3u, .json)
   function lerTexto(texto, tipo) { return interpretar(texto, location.href, tipo); }
 
+  /* Tira o JSON de dentro de respostas de API que não são JSON puro:
+     callback({...});   )]}',\n{...}   while(1);{...}   "{\"a\":1}" (JSON em texto)   um objeto JSON por linha */
+  function extrairJson(t) {
+    let s = t.replace(/^\)\]\}'?,?\s*/, '').replace(/^(while\s*\(1\)\s*;|for\s*\(;;\)\s*;)\s*/, '');
+    const jsonp = /^[\w$.]+\s*\(\s*([\[{][\s\S]*[\]}])\s*\)\s*;?$/.exec(s);
+    if (jsonp) s = jsonp[1];
+    try {
+      let v = JSON.parse(s);
+      if (typeof v === 'string' && /^\s*[\[{]/.test(v)) v = JSON.parse(v);
+      return v;
+    } catch { /* tenta um JSON por linha */ }
+    const linhas = s.split(/\r?\n/).filter((l) => l.trim());
+    if (linhas.length > 1 && linhas.every((l) => /^\s*[\[{]/.test(l))) {
+      try { return linhas.map((l) => JSON.parse(l)); } catch { /* não é JSON */ }
+    }
+    return undefined;
+  }
+
   async function interpretar(texto, url, tipo) {
+    baseAtual = /^https?:/i.test(url) ? url : '';
     let itens, guia = [];
     const t = String(texto || '').replace(/^\uFEFF/, '').trim();
     if (t.startsWith('#EXTM3U') || /#EXTINF/i.test(t.slice(0, 5000))) {
@@ -323,32 +346,28 @@ window.Fontes = (function () {
     } else if (ehHtml(t)) {
       itens = await itensDoHtml(t, url);
       if (!itens.length) throw new Error('Li a página do site, mas não achei links diretos de vídeo (.m3u8, .mp4) nem listas .m3u nela. Players embutidos ou vídeos carregados por script não são lidos.');
-    } else if (!/^[\[{]/.test(t)) {
-      itens = itensDoTexto(t);
-      if (!itens.length) {
-        const inicio = t.slice(0, 80).replace(/\s+/g, ' ');
-        throw new Error('Não achei links de vídeo (http...) nesse conteúdo. Ele não é uma lista .m3u, um JSON nem um texto com links. Começo: "' + inicio + '"');
-      }
     } else {
-      let json;
-      try { json = JSON.parse(t); }
-      catch {
+      const json = extrairJson(t);
+      if (!json || typeof json !== 'object') {
         itens = itensDoTexto(t);
-        if (!itens.length) throw new Error('O conteúdo parece JSON, mas está com erro de formatação e não tem links que eu consiga ler.');
-      }
-      if (json !== undefined) {
-      // Formato do dados/conteudo.json (aoVivo/filmes/series com temporadas). Outros JSON passam pelo leitor genérico.
-      const formatoProprio = json && !Array.isArray(json) && (
-        (Array.isArray(json.aoVivo) && json.aoVivo.some((c) => c && Array.isArray(c.canais))) ||
-        (Array.isArray(json.filmes) && json.filmes.some((f) => f && f.titulo && f.url)) ||
-        (Array.isArray(json.series) && json.series.some((x) => x && Array.isArray(x.temporadas))));
-      if (formatoProprio) {
-        const d = { aoVivo: json.aoVivo || [], filmes: json.filmes || [], series: json.series || [] };
-        const total = d.aoVivo.reduce((n, c) => n + (c.canais || []).length, 0) + d.filmes.length + d.series.length;
-        return { dados: d, total };
+        if (!itens.length) {
+          if (/^[\[{"]/.test(t)) throw new Error('O conteúdo parece JSON, mas está com erro de formatação e não tem links que eu consiga ler.');
+          const inicio = t.slice(0, 80).replace(/\s+/g, ' ');
+          throw new Error('Não achei links de vídeo (http...) nessa resposta. Ela não é uma lista .m3u, um JSON nem um texto com links. Começo: "' + inicio + '"');
         }
-      itens = itensDoJson(json);
-      if (!itens.length) throw new Error('Li o JSON da API, mas não achei links de vídeo (http...) nele. Recebi ' + resumoJson(json) + '.');
+      } else {
+        // Formato do dados/conteudo.json (aoVivo/filmes/series com temporadas). Outros JSON passam pelo leitor genérico.
+        const formatoProprio = !Array.isArray(json) && (
+          (Array.isArray(json.aoVivo) && json.aoVivo.some((c) => c && Array.isArray(c.canais))) ||
+          (Array.isArray(json.filmes) && json.filmes.some((f) => f && f.titulo && f.url)) ||
+          (Array.isArray(json.series) && json.series.some((x) => x && Array.isArray(x.temporadas))));
+        if (formatoProprio) {
+          const d = { aoVivo: json.aoVivo || [], filmes: json.filmes || [], series: json.series || [] };
+          const total = d.aoVivo.reduce((n, c) => n + (c.canais || []).length, 0) + d.filmes.length + d.series.length;
+          return { dados: d, total };
+        }
+        itens = itensDoJson(json);
+        if (!itens.length) throw new Error('Li o JSON da API, mas não achei links de vídeo nele. Recebi ' + resumoJson(json) + '.');
       }
     }
     if (!itens.length) throw new Error('Li a lista, mas não encontrei nenhum item com link de vídeo.');
