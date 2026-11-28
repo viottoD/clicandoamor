@@ -1,8 +1,8 @@
 /* Converte uma lista .m3u / .m3u8 (formato IPTV padrão) para o formato interno do app.
    Regras de separação pelo group-title:
-     - contém "filme" ou "movie"  -> Filmes
-     - contém "serie"/"série"     -> Séries (agrupa por nome usando S01E02 no título)
-     - resto                      -> Ao Vivo                                           */
+     - grupo com "filme"/"movie"/"vod" E link de arquivo (.mp4, .mkv...) -> Filmes
+     - grupo com "serie"/"série" E nome com S01E02                     -> Séries
+     - resto (inclusive canais 24h de filmes, que são ao vivo)          -> Ao Vivo                                           */
 window.M3U = (function () {
   function attr(linha, nome) {
     const m = linha.match(new RegExp(nome + '="([^"]*)"', 'i'));
@@ -40,9 +40,11 @@ window.M3U = (function () {
     let n = 1;
     for (const it of itens) {
       const g = it.grupo.toLowerCase();
-      if (/filme|movie|vod/.test(g)) {
+      const arquivo = /\.(mp4|mkv|avi|mov|webm)(\?|$)/i.test(it.url);
+      const temEpisodio = /S\d{1,2}\s*E\d{1,3}/i.test(it.nome);
+      if (/filme|movie|vod/.test(g) && (arquivo || /vod/.test(g)) && !temEpisodio) {
         dados.filmes.push({ titulo: it.nome, genero: it.grupo, capa: it.logo, url: it.url, descricao: '' });
-      } else if (/s[eé]rie/.test(g)) {
+      } else if (/s[eé]rie/.test(g) && temEpisodio) {
         const m = it.nome.match(/^(.*?)[\s\-_.]*S(\d{1,2})\s*E(\d{1,3})/i);
         const nomeSerie = m ? m[1].trim() : it.nome;
         const temp = m ? parseInt(m[2], 10) : 1;

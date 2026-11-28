@@ -32,6 +32,10 @@ window.App = (function () {
   };
 
   // ---------- Dados ----------
+  // Lista padrão: canais gratuitos e públicos do Brasil (projeto aberto iptv-org).
+  // Para trocar a lista padrão, altere este link.
+  const LISTA_PADRAO = 'https://iptv-org.github.io/iptv/countries/br.m3u';
+  const fonteUrl = () => store.get('fonteUrl', LISTA_PADRAO);
   let dados = { aoVivo: [], filmes: [], series: [] };
   let canais = [];        // lista plana de canais
   const porId = {};       // id -> item
@@ -56,7 +60,7 @@ window.App = (function () {
     let base = { aoVivo: [], filmes: [], series: [] };
     try { base = await carregarFonte('dados/conteudo.json'); }
     catch (e) { console.warn('conteudo.json não carregado', e); }
-    const extra = store.get('fonteUrl', '');
+    const extra = fonteUrl();
     if (extra) {
       try { base = juntar(base, await carregarFonte(extra)); }
       catch (e) { toast('Não consegui carregar a lista dos Ajustes'); }
@@ -173,10 +177,11 @@ window.App = (function () {
         <div class="config-bloco">
           <h2 style="margin-top:0">Lista online (opcional)</h2>
           <p>Cole aqui o link de uma lista <code>.m3u</code> / <code>.m3u8</code> ou de um arquivo <code>.json</code> no mesmo formato do <code>dados/conteudo.json</code>.
-          Ela é somada ao conteúdo do arquivo local. Assim você atualiza os canais sem gerar outro APK.</p>
-          <input class="campo focusable" id="campo-fonte" placeholder="https://..." value="${esc(store.get('fonteUrl', ''))}">
+          Ela é somada ao conteúdo do arquivo local. Assim você atualiza os canais sem gerar outro APK. Por padrão vem a lista gratuita de canais públicos do Brasil (iptv-org).</p>
+          <input class="campo focusable" id="campo-fonte" placeholder="https://..." value="${esc(fonteUrl())}">
           <div class="botoes">
             <button class="btn primario focusable" id="btn-salvar-fonte">Salvar e recarregar</button>
+            <button class="btn focusable" id="btn-padrao-fonte">Restaurar lista padrão</button>
             <button class="btn focusable" id="btn-limpar-fonte">Remover lista</button>
           </div>
         </div>
@@ -384,6 +389,7 @@ window.App = (function () {
       store.set('fonteUrl', $('#campo-fonte').value.trim());
       toast('Carregando…'); await carregarDados(); toast('Conteúdo atualizado'); mostrar('config');
     };
+    $('#btn-padrao-fonte').onclick = async () => { store.set('fonteUrl', LISTA_PADRAO); toast('Carregando…'); await carregarDados(); toast('Lista padrão restaurada'); mostrar('config'); };
     $('#btn-limpar-fonte').onclick = async () => { store.set('fonteUrl', ''); await carregarDados(); toast('Lista removida'); mostrar('config'); };
     $('#btn-limpar-hist').onclick = () => { store.set('progresso', {}); toast('Histórico limpo'); };
     $('#btn-limpar-fav').onclick = () => { store.set('favoritos', []); toast('Favoritos limpos'); };

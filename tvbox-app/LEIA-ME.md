@@ -21,6 +21,11 @@ O app fica em http://localhost:8080 (setas do teclado = controle, Enter = OK, Es
 **Opção 3 — lista online, sem gerar outro APK:** no app, vá em **Ajustes** e cole o link
 de uma lista `.m3u` ou de um `.json` no mesmo formato. Ela é somada ao conteúdo local.
 
+Por padrão o app já vem com a lista gratuita de canais públicos do Brasil do projeto
+iptv-org (`https://iptv-org.github.io/iptv/countries/br.m3u`). Em **Ajustes** você pode
+trocar por outro link, **Remover lista** ou **Restaurar lista padrão**. A escolha fica salva
+no aparelho. Para mudar a lista padrão de fábrica, altere `LISTA_PADRAO` em `js/app.js`.
+
 ## Estrutura
 
 | Arquivo | O que é |
