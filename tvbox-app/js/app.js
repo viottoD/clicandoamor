@@ -37,7 +37,7 @@ window.App = (function () {
   // ---------- Dados ----------
   // Lista padrão: canais gratuitos e públicos do Brasil (projeto aberto iptv-org).
   // Para trocar a lista padrão, altere este link.
-  const LISTA_PADRAO = 'https://iptv-org.github.io/iptv/countries/br.m3u';
+  const LISTA_PADRAO = 'https://embedtv.my/api/epg_all';
   const fonteUrl = () => store.get('fonteUrl', LISTA_PADRAO);
 
   let dados = { aoVivo: [], filmes: [], series: [] };
