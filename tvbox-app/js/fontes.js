@@ -61,32 +61,94 @@ window.Fontes = (function () {
     return '';
   }
 
-  function acharLista(json) {
-    if (Array.isArray(json)) return json;
-    if (json && typeof json === 'object') {
-      for (const k of LISTAS) if (Array.isArray(json[k])) return json[k];
-      const primeira = Object.values(json).find(Array.isArray);
-      if (primeira) return primeira;
-      // objeto de objetos: { "id1": {...}, "id2": {...} }
-      const vals = Object.values(json);
-      if (vals.length && vals.every((v) => v && typeof v === 'object')) return vals;
+  // ---- Leitura de JSON de qualquer formato ----
+  // Procura, em qualquer nível do JSON, objetos que tenham um link de vídeo.
+  // O nome dos objetos "pais" (categoria, série, temporada) é levado junto para organizar.
+  const ehLink = (v) => typeof v === 'string' && /^(https?|rtmp|rtsp):\/\//i.test(v.trim());
+  const NOMES_LINK_EXTRA = ['hls', 'hls_url', 'm3u8_url', 'video_url', 'stream_link', 'streamURL', 'source', 'playback_url', 'live_url', 'direct_source'];
+  const LISTAS_FONTES = ['sources', 'streams', 'urls', 'links', 'qualities', 'files'];
+
+  function linkDe(o) {
+    for (const k of [...CAMPOS.url, ...NOMES_LINK_EXTRA]) {
+      const v = o[k];
+      if (ehLink(v)) return v.trim();
+      if (v && typeof v === 'object' && !Array.isArray(v)) { const d = linkDe(v); if (d) return d; } // {"stream": {"url": "..."}}
     }
-    return [];
+    for (const k of LISTAS_FONTES) {                 // {"sources": [{"file": "..."}]}
+      const v = o[k];
+      if (Array.isArray(v)) for (const f of v) {
+        if (ehLink(f)) return f.trim();
+        if (f && typeof f === 'object') { const d = linkDe(f); if (d) return d; }
+      }
+    }
+    return '';
+  }
+
+  function texto(o, campo) {
+    const v = pegar(o, campo);
+    return v === undefined || v === null ? '' : String(v).trim();
+  }
+
+  function coletar(no, ctx, saida, prof) {
+    if (prof > 10 || saida.length > 60000 || !no || typeof no !== 'object') return;
+    if (Array.isArray(no)) { no.forEach((x) => coletar(x, ctx, saida, prof + 1)); return; }
+    const url = linkDe(no);
+    const nome = texto(no, 'nome');
+    if (url) {
+      const temp = parseInt(pegar(no, 'temporada'), 10) || ctx.temporada || 0;
+      saida.push({
+        nome, url,
+        logo: texto(no, 'logo') || ctx.logo || '',
+        grupo: texto(no, 'grupo') || ctx.grupo || '',
+        descricao: texto(no, 'descricao'),
+        ano: pegar(no, 'ano') || '',
+        fundo: texto(no, 'fundo'),
+        serie: texto(no, 'serie') || ctx.serie || '',
+        temporada: temp,
+        episodio: parseInt(pegar(no, 'episodio'), 10) || 0
+      });
+      return;
+    }
+    // Não é um vídeo: é um "pai" (categoria, série, temporada...). Desce nos filhos levando o contexto.
+    const filhos = Object.entries(no).filter(([, v]) => v && typeof v === 'object');
+    if (!filhos.length) return;
+    const mTemp = /(temporada|season)\s*(\d+)/i.exec(nome);
+    const tempPai = parseInt(pegar(no, 'temporada'), 10) || (mTemp ? parseInt(mTemp[2], 10) : 0);
+    for (const [chave, valor] of filhos) {
+      const novo = { ...ctx };
+      if (tempPai) novo.temporada = tempPai;
+      else if (nome) {
+        if (!ctx.serie) novo.serie = nome;   // primeiro nome encontrado acima dos vídeos
+        novo.grupo = nome;
+        if (!ctx.logo) novo.logo = texto(no, 'logo');
+      }
+      // { "Notícias": [...], "Esportes": [...] } -> a chave vira a categoria
+      const chaveGenerica = LISTAS.includes(chave) || LISTAS_FONTES.includes(chave) || /^\d+$/.test(chave)
+        || ['seasons', 'temporadas', 'categories', 'categorias', 'groups', 'grupos', 'payload', 'response', 'content', 'conteudo', 'result'].includes(chave);
+      if (!nome && !chaveGenerica) {
+        const mt = /(temporada|season)\s*(\d+)/i.exec(chave);
+        if (mt) novo.temporada = parseInt(mt[2], 10); else { novo.grupo = chave; if (!ctx.serie) novo.serie = chave; }
+      }
+      coletar(valor, novo, saida, prof + 1);
+    }
   }
 
   function itensDoJson(json) {
-    return acharLista(json).filter((o) => o && typeof o === 'object').map((o) => ({
-      nome: String(pegar(o, 'nome') || '').trim(),
-      url: String(pegar(o, 'url') || '').trim(),
-      logo: String(pegar(o, 'logo') || ''),
-      grupo: String(pegar(o, 'grupo') || ''),
-      descricao: String(pegar(o, 'descricao') || ''),
-      ano: pegar(o, 'ano'),
-      fundo: String(pegar(o, 'fundo') || ''),
-      serie: String(pegar(o, 'serie') || ''),
-      temporada: parseInt(pegar(o, 'temporada'), 10) || 0,
-      episodio: parseInt(pegar(o, 'episodio'), 10) || 0
-    })).filter((i) => i.url);
+    const saida = [];
+    coletar(json, {}, saida, 0);
+    return saida.map((i, n) => ({ ...i, nome: i.nome || i.serie || 'Item ' + (n + 1) }));
+  }
+
+  // Descreve o JSON recebido, para a mensagem de erro ajudar a entender o formato
+  function resumoJson(json) {
+    const amostra = (o) => o && typeof o === 'object' && !Array.isArray(o) ? Object.keys(o).slice(0, 12).join(', ') : '';
+    if (Array.isArray(json)) return 'uma lista com ' + json.length + ' itens' + (json[0] ? ' (campos do 1º item: ' + (amostra(json[0]) || typeof json[0]) + ')' : '');
+    if (json && typeof json === 'object') {
+      const chaves = amostra(json);
+      const lista = Object.values(json).find(Array.isArray);
+      return 'um objeto com os campos: ' + chaves + (lista && lista[0] ? '. Itens com: ' + amostra(lista[0]) : '');
+    }
+    return 'um valor simples (' + typeof json + ')';
   }
 
   function itensDoM3u(texto) {
@@ -163,15 +225,25 @@ window.Fontes = (function () {
       itens = itensDoM3u(t);
     } else {
       let json;
-      try { json = JSON.parse(t); } catch { throw new Error('O link não devolveu uma lista .m3u nem um JSON. Confira se é o link da lista (e não de uma página).'); }
-      if (json && (json.aoVivo || json.filmes || json.series)) {
+      try { json = JSON.parse(t.replace(/^\uFEFF/, '')); }
+      catch {
+        const inicio = t.slice(0, 80).replace(/\s+/g, ' ');
+        throw new Error('O link não devolveu uma lista .m3u nem um JSON. Começo da resposta: "' + inicio + '"');
+      }
+      // Formato do dados/conteudo.json (aoVivo/filmes/series com temporadas). Outros JSON passam pelo leitor genérico.
+      const formatoProprio = json && !Array.isArray(json) && (
+        (Array.isArray(json.aoVivo) && json.aoVivo.some((c) => c && Array.isArray(c.canais))) ||
+        (Array.isArray(json.filmes) && json.filmes.some((f) => f && f.titulo && f.url)) ||
+        (Array.isArray(json.series) && json.series.some((x) => x && Array.isArray(x.temporadas))));
+      if (formatoProprio) {
         const d = { aoVivo: json.aoVivo || [], filmes: json.filmes || [], series: json.series || [] };
         const total = d.aoVivo.reduce((n, c) => n + (c.canais || []).length, 0) + d.filmes.length + d.series.length;
         return { dados: d, total };
       }
       itens = itensDoJson(json);
+      if (!itens.length) throw new Error('Li o JSON da API, mas não achei links de vídeo (http...) nele. Recebi ' + resumoJson(json) + '.');
     }
-    if (!itens.length) throw new Error('Li o link, mas não encontrei nenhum item com link de vídeo.');
+    if (!itens.length) throw new Error('Li a lista, mas não encontrei nenhum item com link de vídeo.');
     const dados = tipo === 'filmes' ? comoFilmes(itens) : tipo === 'series' ? comoSeries(itens) : comoTv(itens);
     const total = tipo === 'series' ? dados.series.length : itens.length;
     return { dados, total };
