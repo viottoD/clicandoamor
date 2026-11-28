@@ -97,6 +97,7 @@ window.Player = (function () {
     $('pi-sub').textContent = item.sub || '';
     $('pi-progresso').style.width = '0';
     $('pi-tempo').textContent = aoVivo ? '● AO VIVO' : '';
+    if (aoVivo) mostrarGuia();
     mostrarMsg('');
     mostrarInfo();
     if (!linkValido(item.url)) {
@@ -172,6 +173,22 @@ window.Player = (function () {
     if (e.keyCode === 23 || e.keyCode === 13) { if (video.paused) video.play(); else video.pause(); return true; }
     return true;
   }
+
+  // ---------- Guia de programação no player (canal ao vivo) ----------
+  function mostrarGuia() {
+    const item = lista[indice];
+    const g = item && window.EPG && EPG.agora(item.id);
+    if (!g) return;
+    const partes = [];
+    if (g.atual) partes.push('Agora: ' + g.atual.titulo + ' (' + EPG.hora(g.atual.ini) + '–' + EPG.hora(g.atual.fim) + ')');
+    if (g.proximo) partes.push('A seguir: ' + EPG.hora(g.proximo.ini) + ' ' + g.proximo.titulo);
+    const texto = partes.join(' · ');
+    $('pi-sub').textContent = texto || item.sub || '';
+    $('pt-sub').textContent = g.atual ? 'Agora: ' + g.atual.titulo : (item.sub || '');
+    $('pi-progresso').style.width = g.atual ? Math.round(g.progresso * 100) + '%' : '0';
+    $('pi-tempo').textContent = '● AO VIVO' + (g.atual && g.atual.desc ? ' · ' + g.atual.desc : '');
+  }
+  setInterval(() => { if (aoVivo && !$('player').classList.contains('oculto')) mostrarGuia(); }, 30000);
 
   // ---------- Controles de toque (celular/tablet) ----------
   const ehToque = () => document.body.classList.contains('toque');

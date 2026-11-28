@@ -21,6 +21,7 @@ window.M3U = (function () {
         atual = {
           nome: virgula >= 0 ? l.slice(virgula + 1).trim() : 'Sem nome',
           logo: attr(l, 'tvg-logo'),
+          tvgId: attr(l, 'tvg-id') || attr(l, 'tvg-name'),
           grupo: attr(l, 'group-title') || 'Outros',
           numero: parseInt(attr(l, 'tvg-chno'), 10) || null
         };
@@ -70,5 +71,11 @@ window.M3U = (function () {
     return dados;
   }
 
-  return { parse, itens };
+  // Link do guia (EPG) no cabeçalho: #EXTM3U url-tvg="..." ou x-tvg-url="..."
+  function linkGuia(texto) {
+    const cab = (texto.split(/\r?\n/).find((l) => l.trim().startsWith('#EXTM3U')) || '');
+    return (attr(cab, 'url-tvg') || attr(cab, 'x-tvg-url') || attr(cab, 'tvg-url')).split(',').map((u) => u.trim()).filter(Boolean);
+  }
+
+  return { parse, itens, linkGuia };
 })();

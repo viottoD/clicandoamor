@@ -27,6 +27,13 @@ Cada campo aceita:
 Para deixar links fixos de fábrica (todos os aparelhos e o APK), preencha `FONTES_PADRAO`
 em `js/app.js`. Exemplo gratuito de canais públicos: `https://iptv-org.github.io/iptv/countries/br.m3u`.
 
+**Guia de programação (EPG):** se a sua lista `.m3u` traz o guia no cabeçalho
+(`#EXTM3U url-tvg="..."`), ele é usado sozinho. Ou cole o link de um guia **XMLTV**
+(`.xml` ou `.xml.gz`) no campo **Guia de programação (EPG)**. Os canais são ligados ao guia
+pelo `tvg-id` da lista ou, se não houver, pelo nome. O app mostra "Agora: ..." nos cartões
+de canal e "Agora / A seguir" com barra de progresso no player. O guia fica guardado no
+aparelho por 6 horas.
+
 **Outros jeitos (opcionais):**
 - botão **+** no topo: um canal, filme ou episódio por vez (fica salvo no aparelho);
 - arquivo `dados/conteudo.json`: cadastro à mão, no formato dos exemplos;
@@ -53,6 +60,7 @@ filmes e séries pelo nome. Campos que você já preencheu não são trocados, e
 | `js/navegacao.js` | Navegação pelo controle remoto |
 | `js/player.js` | Player (HLS via `vendor/hls.min.js`, MP4 nativo) |
 | `js/m3u.js` | Leitor de listas M3U |
+| `js/epg.js` | Guia de programação (XMLTV) |
 | `js/fontes.js` | Lê os links de Ajustes (M3U ou JSON) e separa em TV, Filmes e Séries |
 | `js/tmdb.js` | Capas e sinopses automáticas pelo TMDB |
 | `servidor.js` | Back-end: serve o app e salva o painel admin |

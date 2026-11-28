@@ -38,7 +38,7 @@ window.App = (function () {
   // MINHAS FONTES — um link para cada seção (lista .m3u ou JSON/API).
   // O usuário cola os links em Ajustes. Para deixar links fixos de fábrica (todos os aparelhos e o APK),
   // preencha aqui. Exemplo gratuito de canais públicos: 'https://iptv-org.github.io/iptv/countries/br.m3u'
-  const FONTES_PADRAO = { tv: '', filmes: '', series: '' };
+  const FONTES_PADRAO = { tv: '', filmes: '', series: '', epg: '' }; // epg: link do guia XMLTV (.xml / .xml.gz)
   const NOMES_FONTE = { tv: 'TV ao vivo', filmes: 'Filmes', series: 'Séries' };
   function fontes() {
     const f = { ...FONTES_PADRAO, ...store.get('fontes', {}) };
@@ -47,6 +47,8 @@ window.App = (function () {
     return f;
   }
   const statusFontes = {}; // tv/filmes/series -> { ok, texto }
+  let statusGuia = null;     // { ok, texto }
+  let guiasDasListas = [];   // links de guia que vieram no cabeçalho das listas .m3u
 
   let dados = { aoVivo: [], filmes: [], series: [] };
   let canais = [];
@@ -96,6 +98,7 @@ window.App = (function () {
     catch (e) { console.warn('conteudo.json não carregado', e); }
     base = juntar(meusLinksComoDados(), base);
     const f = fontes();
+    guiasDasListas = [];
     const resultados = await Promise.all(Object.keys(NOMES_FONTE).map(async (tipo) => {
       if (!f[tipo]) { statusFontes[tipo] = null; return null; }
       try {
@@ -105,6 +108,7 @@ window.App = (function () {
           : tipo === 'filmes' ? (um ? 'filme carregado' : 'filmes carregados')
           : (um ? 'série carregada' : 'séries carregadas');
         statusFontes[tipo] = { ok: true, texto: r.total + ' ' + unidade };
+        if (r.guia && r.guia.length) guiasDasListas.push(...r.guia);
         return r.dados;
       } catch (e) {
         statusFontes[tipo] = { ok: false, texto: e.message };
@@ -135,7 +139,47 @@ window.App = (function () {
       }));
     });
     completarComTmdb();
+    carregarGuia();
   }
+
+  // ---------- Guia de programação (EPG) ----------
+  function linksGuia() {
+    const f = fontes();
+    const meus = String(f.epg || '').split(/[\s,]+/).map((u) => Fontes.limparLink(u)).filter(Boolean);
+    return meus.length ? meus : guiasDasListas; // o link de Ajustes tem prioridade sobre o da lista
+  }
+  async function carregarGuia(forcar) {
+    const urls = linksGuia();
+    if (!urls.length) { statusGuia = null; EPG.carregar([], []); return; }
+    statusGuia = { ok: true, texto: 'Carregando o guia…' };
+    try {
+      const r = await EPG.carregar(urls, canais, forcar);
+      statusGuia = { ok: true, texto: r.canais + (r.canais === 1 ? ' canal' : ' canais') + ' com programação' + (r.doCache ? ' (guardado no aparelho)' : '')
+        + (fontes().epg ? '' : ' · guia da sua lista') };
+    } catch (e) {
+      statusGuia = { ok: false, texto: e.message === 'rede'
+        ? 'Não consegui baixar o guia (bloqueio do navegador ou link fora do ar). No APK ou com node servidor.js deve funcionar.'
+        : e.message };
+    }
+    const el = $('#status-epg');
+    if (el) { el.className = 'fonte-status ' + (statusGuia.ok ? 'ok' : 'erro'); el.textContent = (statusGuia.ok ? '✓ ' : '✕ ') + statusGuia.texto; }
+  }
+  function textoGuia(c) {
+    const g = window.EPG && EPG.agora(c.id);
+    if (!g) return '';
+    if (g.atual) return 'Agora: ' + g.atual.titulo;
+    return g.proximo ? EPG.hora(g.proximo.ini) + ' ' + g.proximo.titulo : '';
+  }
+  // Atualiza "Agora: ..." nos cartões de canal que estão na tela
+  function atualizarGuiaNaTela() {
+    $$('[data-canal].card').forEach((card) => {
+      const c = porId[card.dataset.canal]; if (!c) return;
+      const sub = $('.sub', card);
+      if (sub) sub.textContent = textoGuia(c) || c.categoria;
+    });
+  }
+  EPG.aoAtualizar(atualizarGuiaNaTela);
+  setInterval(atualizarGuiaNaTela, 60000);
 
   // ---------- Capas e sinopses automáticas (TMDB) ----------
   function completarComTmdb() {
@@ -187,7 +231,7 @@ window.App = (function () {
     return `<button class="card largo focusable" data-canal="${esc(c.id)}">
       <div class="capa"${fundo}>${c.logo ? '' : `<span>${esc(c.nome)}</span>`}
         <div class="selo${Player.linkValido(c.url) ? '' : ' aviso'}">${Player.linkValido(c.url) ? 'ao vivo' : 'sem link'}</div></div>
-      <div class="info"><div class="nome">${c.numero ? esc(c.numero) + ' · ' : ''}${esc(c.nome)}</div><div class="sub">${esc(c.categoria)}</div></div>
+      <div class="info"><div class="nome">${c.numero ? esc(c.numero) + ' · ' : ''}${esc(c.nome)}</div><div class="sub">${esc(textoGuia(c) || c.categoria)}</div></div>
     </button>`;
   }
 
@@ -293,9 +337,13 @@ window.App = (function () {
               <input class="campo focusable" id="fonte-${tipo}" placeholder="Link da lista de ${NOMES_FONTE[tipo].toLowerCase()} (.m3u ou JSON)" value="${esc(fontes()[tipo])}" autocomplete="off">
               ${st ? `<span class="fonte-status ${st.ok ? 'ok' : 'erro'}">${st.ok ? '✓ ' : '✕ '}${esc(st.texto)}</span>` : ''}</label>`;
           }).join('')}
+          <label class="fonte"><span class="fonte-nome">Guia de programação (EPG)</span>
+            <input class="campo focusable" id="fonte-epg" placeholder="Link do guia XMLTV (.xml ou .xml.gz) — opcional" value="${esc(fontes().epg || '')}" autocomplete="off">
+            ${statusGuia ? `<span class="fonte-status ${statusGuia.ok ? 'ok' : 'erro'}" id="status-epg">${statusGuia.ok ? '✓ ' : '✕ '}${esc(statusGuia.texto)}</span>`
+              : `<span class="fonte-status" id="status-epg" style="color:var(--texto2)">${guiasDasListas.length ? '' : 'Se a sua lista .m3u já traz o guia (url-tvg), ele é usado sozinho.'}</span>`}</label>
           <div class="botoes">
             <button class="btn btn-primario focusable" id="btn-salvar-fontes">Salvar e carregar</button>
-            <button class="btn btn-ghost focusable" id="btn-limpar-fontes">Limpar os três</button>
+            <button class="btn btn-ghost focusable" id="btn-limpar-fontes">Limpar tudo</button>
           </div>
         </div>
         <div class="bloco">
@@ -540,10 +588,12 @@ window.App = (function () {
     $('#btn-salvar-fontes').onclick = () => {
       const f = {};
       Object.keys(NOMES_FONTE).forEach((tipo) => { f[tipo] = Fontes.limparLink($('#fonte-' + tipo).value); });
+      f.epg = Fontes.limparLink($('#fonte-epg').value);
+      if (f.epg !== fontes().epg) EPG.limparCache();
       store.set('fontes', f); store.set('fonteUrl', '');
       recarregar('Fontes carregadas');
     };
-    $('#btn-limpar-fontes').onclick = () => { store.set('fontes', { tv: '', filmes: '', series: '' }); store.set('fonteUrl', ''); recarregar('Fontes removidas'); };
+    $('#btn-limpar-fontes').onclick = () => { store.set('fontes', { tv: '', filmes: '', series: '', epg: '' }); store.set('fonteUrl', ''); EPG.limparCache(); recarregar('Fontes removidas'); };
     $('#btn-salvar-tmdb').onclick = async () => {
       const k = $('#campo-tmdb').value.trim();
       if (!k) { toast('Cole a chave antes de salvar'); return; }

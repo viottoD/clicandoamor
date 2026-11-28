@@ -49,7 +49,8 @@ window.Fontes = (function () {
     fundo: ['fundo', 'backdrop', 'background', 'banner'],
     serie: ['serie', 'série', 'series', 'show', 'series_name'],
     temporada: ['temporada', 'season', 'season_number'],
-    episodio: ['episodio', 'episódio', 'episode', 'episode_number', 'ep']
+    episodio: ['episodio', 'episódio', 'episode', 'episode_number', 'ep'],
+    tvgId: ['tvg_id', 'tvgId', 'tvg-id', 'epg_id', 'epgId', 'epg_channel_id', 'xmltv_id']
   };
   const LISTAS = ['data', 'items', 'itens', 'results', 'list', 'lista', 'channels', 'canais', 'movies', 'filmes', 'series', 'séries', 'streams', 'videos', 'episodes', 'episodios'];
 
@@ -105,7 +106,8 @@ window.Fontes = (function () {
         fundo: texto(no, 'fundo'),
         serie: texto(no, 'serie') || ctx.serie || '',
         temporada: temp,
-        episodio: parseInt(pegar(no, 'episodio'), 10) || 0
+        episodio: parseInt(pegar(no, 'episodio'), 10) || 0,
+        tvgId: texto(no, 'tvgId')
       });
       return;
     }
@@ -161,7 +163,7 @@ window.Fontes = (function () {
     itens.forEach((i, n) => {
       const g = i.grupo || 'Canais';
       if (!cats[g]) { cats[g] = { categoria: g, canais: [] }; aoVivo.push(cats[g]); }
-      cats[g].canais.push({ numero: i.numero || n + 1, nome: i.nome || 'Canal ' + (n + 1), logo: i.logo, url: i.url });
+      cats[g].canais.push({ numero: i.numero || n + 1, nome: i.nome || 'Canal ' + (n + 1), logo: i.logo, url: i.url, tvgId: i.tvgId || '' });
     });
     return { aoVivo, filmes: [], series: [] };
   }
@@ -219,10 +221,11 @@ window.Fontes = (function () {
     try { texto = await baixarComProxy(url); }
     catch (e) { throw new Error(explicarErro(e, url)); }
 
-    let itens;
+    let itens, guia = [];
     const t = texto.trim();
     if (t.startsWith('#EXTM3U') || /#EXTINF/i.test(t.slice(0, 5000))) {
       itens = itensDoM3u(t);
+      guia = M3U.linkGuia(t);
     } else {
       let json;
       try { json = JSON.parse(t.replace(/^\uFEFF/, '')); }
@@ -246,7 +249,7 @@ window.Fontes = (function () {
     if (!itens.length) throw new Error('Li a lista, mas não encontrei nenhum item com link de vídeo.');
     const dados = tipo === 'filmes' ? comoFilmes(itens) : tipo === 'series' ? comoSeries(itens) : comoTv(itens);
     const total = tipo === 'series' ? dados.series.length : itens.length;
-    return { dados, total };
+    return { dados, total, guia };
   }
 
   return { ler, baixar, limparLink };
