@@ -539,7 +539,7 @@ window.App = (function () {
     const recarregar = async (msg) => { toast('Carregando…'); await carregarDados(); toast(msg); mostrar('config'); };
     $('#btn-salvar-fontes').onclick = () => {
       const f = {};
-      Object.keys(NOMES_FONTE).forEach((tipo) => { f[tipo] = $('#fonte-' + tipo).value.trim(); });
+      Object.keys(NOMES_FONTE).forEach((tipo) => { f[tipo] = Fontes.limparLink($('#fonte-' + tipo).value); });
       store.set('fontes', f); store.set('fonteUrl', '');
       recarregar('Fontes carregadas');
     };

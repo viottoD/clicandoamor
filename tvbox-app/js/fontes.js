@@ -146,7 +146,13 @@ window.Fontes = (function () {
 
   /* Lê o link e devolve { dados, total } já separado na seção pedida.
      tipo: 'tv' | 'filmes' | 'series'                                             */
+  // Aceita o link colado como na documentação de APIs: "GET https://..." (ou com aspas/espaços)
+  function limparLink(url) {
+    return String(url || '').trim().replace(/^(GET|POST)\s+/i, '').replace(/^["'<]+|["'>]+$/g, '').trim();
+  }
+
   async function ler(url, tipo) {
+    url = limparLink(url);
     let texto;
     try { texto = await baixarComProxy(url); }
     catch (e) { throw new Error(explicarErro(e, url)); }
@@ -171,5 +177,5 @@ window.Fontes = (function () {
     return { dados, total };
   }
 
-  return { ler, baixar };
+  return { ler, baixar, limparLink };
 })();
