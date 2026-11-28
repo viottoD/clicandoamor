@@ -3,6 +3,7 @@
                                    http://localhost:8080/admin.html (painel para colar links)
    Também serve o app para a TV box na mesma rede: http://IP-DO-PC:8080            */
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 
@@ -16,8 +17,36 @@ function enviar(res, status, corpo, tipo = 'application/json; charset=utf-8') {
   res.end(corpo);
 }
 
+// Busca um link pelo servidor, seguindo redirecionamentos (para listas e APIs bloqueadas no navegador)
+function buscarRemoto(alvo, res, saltos = 0) {
+  let u;
+  try { u = new URL(alvo); } catch { return enviar(res, 400, '{"erro":"link inválido"}'); }
+  if (!/^https?:$/.test(u.protocol)) return enviar(res, 400, '{"erro":"só http/https"}');
+  const mod = u.protocol === 'https:' ? https : http;
+  const pedido = mod.get(u, { headers: { 'User-Agent': 'Mozilla/5.0 ClicTV/1.0', Accept: '*/*' }, timeout: 30000 }, (r) => {
+    if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location && saltos < 5) {
+      r.resume();
+      return buscarRemoto(new URL(r.headers.location, u).toString(), res, saltos + 1);
+    }
+    res.writeHead(r.statusCode, {
+      'Content-Type': r.headers['content-type'] || 'text/plain; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store'
+    });
+    r.pipe(res);
+  });
+  pedido.on('timeout', () => pedido.destroy(new Error('tempo esgotado')));
+  pedido.on('error', (e) => { if (!res.headersSent) enviar(res, 502, JSON.stringify({ erro: e.message })); else res.end(); });
+}
+
 http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
+
+  // Proxy: /proxy?url=https://... (usado pelo app quando o navegador bloqueia o link)
+  if (url === '/proxy' && req.method === 'GET') {
+    const alvo = new URL(req.url, 'http://localhost').searchParams.get('url');
+    return buscarRemoto(alvo || '', res);
+  }
 
   // API: ler conteúdo
   if (url === '/api/conteudo' && req.method === 'GET') {
@@ -49,4 +78,5 @@ http.createServer((req, res) => {
 }).listen(PORTA, '0.0.0.0', () => {
   console.log(`ClicTV rodando em http://localhost:${PORTA}`);
   console.log(`Painel de links:  http://localhost:${PORTA}/admin.html`);
+  console.log('Listas e APIs bloqueadas no navegador são buscadas por este servidor (/proxy).');
 });

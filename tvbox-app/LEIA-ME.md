@@ -34,6 +34,9 @@ em `js/app.js`. Exemplo gratuito de canais públicos: `https://iptv-org.github.i
 
 Se um link funcionar no VLC mas não no navegador, o servidor está bloqueando navegadores
 (CORS) ou o link é `http://` num site `https://`. No APK esses bloqueios não existem.
+Para testar no PC, rode `node servidor.js` e abra `http://localhost:8080`: quando o navegador
+bloquear uma lista ou API, o próprio servidor busca o link (`/proxy`). No GitHub Pages isso
+não existe, porque lá não há servidor.
 
 ## Capas e sinopses automáticas (TMDB)
 Em **Ajustes → Capas e sinopses (TMDB)** cole sua chave gratuita do TMDB (themoviedb.org →

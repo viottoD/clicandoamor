@@ -100,7 +100,10 @@ window.App = (function () {
       if (!f[tipo]) { statusFontes[tipo] = null; return null; }
       try {
         const r = await Fontes.ler(f[tipo], tipo);
-        const unidade = tipo === 'tv' ? 'canais carregados' : tipo === 'filmes' ? 'filmes carregados' : 'séries carregadas';
+        const um = r.total === 1;
+        const unidade = tipo === 'tv' ? (um ? 'canal carregado' : 'canais carregados')
+          : tipo === 'filmes' ? (um ? 'filme carregado' : 'filmes carregados')
+          : (um ? 'série carregada' : 'séries carregadas');
         statusFontes[tipo] = { ok: true, texto: r.total + ' ' + unidade };
         return r.dados;
       } catch (e) {

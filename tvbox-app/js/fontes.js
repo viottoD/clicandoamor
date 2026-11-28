@@ -27,6 +27,18 @@ window.Fontes = (function () {
   }
   const noApp = () => !!window.AndroidApp;
 
+  // Quando o app roda pelo "node servidor.js", links bloqueados no navegador (CORS)
+  // são buscados pelo próprio servidor. No GitHub Pages esse caminho não existe e o erro original aparece.
+  async function baixarComProxy(url) {
+    try { return await baixar(url); }
+    catch (e) {
+      const podeProxy = e.rede && !noApp() && /^https?:/i.test(url) && /^http:/.test(location.protocol);
+      if (!podeProxy) throw e;
+      try { return await baixar('/proxy?url=' + encodeURIComponent(url)); }
+      catch (e2) { if (e2.http && e2.http !== 404) throw e2; throw e; }
+    }
+  }
+
   const CAMPOS = {
     nome: ['nome', 'name', 'title', 'titulo', 'título', 'channel', 'canal'],
     url: ['url', 'link', 'stream', 'stream_url', 'streamUrl', 'src', 'file', 'm3u8', 'video', 'play'],
@@ -127,7 +139,7 @@ window.Fontes = (function () {
     if (e.tempo) return 'O servidor demorou demais para responder. Tente de novo mais tarde.';
     if (e.rede) return noApp()
       ? 'Não consegui acessar o link. Confira a internet da TV box e se o link está certo e no ar.'
-      : 'O servidor não deixou o app ler este link pelo navegador, ou está fora do ar. No APK esse bloqueio não existe.';
+      : 'O servidor não deixou o app ler este link pelo navegador, ou está fora do ar. No APK esse bloqueio não existe. Para testar no PC, rode "node servidor.js" e abra http://localhost:8080.';
     if (e.http) return 'O servidor respondeu com erro (HTTP ' + e.http + '). Confira se o link está certo.';
     return e.message;
   }
@@ -136,7 +148,7 @@ window.Fontes = (function () {
      tipo: 'tv' | 'filmes' | 'series'                                             */
   async function ler(url, tipo) {
     let texto;
-    try { texto = await baixar(url); }
+    try { texto = await baixarComProxy(url); }
     catch (e) { throw new Error(explicarErro(e, url)); }
 
     let itens;
