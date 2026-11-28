@@ -11,27 +11,62 @@ window.Player = (function () {
     return url && /^(https?|rtmp|rtsp|file):/i.test(url.trim()) && !/COLE_AQUI/i.test(url);
   }
 
+  const noApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const paginaHttps = location.protocol === 'https:';
+  const hlsNativo = (el) => !!el.canPlayType('application/vnd.apple.mpegurl');
+
+  function falhar(el, motivo) { el.dispatchEvent(new CustomEvent('falhou', { detail: motivo })); }
+
+  /* Carrega o link no elemento <video>. Ordem de tentativas:
+     1) hls.js  2) player nativo do aparelho (quando o servidor bloqueia o hls.js)
+     Links http:// em página https:// (GitHub Pages) são tentados como https://.   */
   function carregar(el, url, hlsAtual) {
     if (hlsAtual) hlsAtual.destroy();
     el.removeAttribute('src');
     let novo = null;
+    const original = url;
+    const ehHttp = /^http:/i.test(url);
+    if (ehHttp && paginaHttps && !noApp) url = url.replace(/^http:/i, 'https:');
+    const motivoRede = ehHttp && paginaHttps && !noApp ? 'http' : 'rede';
     const ehHls = /\.m3u8(\?|$)/i.test(url) || /m3u8|\/hls\//i.test(url);
+
+    const nativo = () => {
+      if (novo) { novo.destroy(); novo = null; }
+      el.src = url;
+      el.play().catch(() => {});
+      el.addEventListener('error', () => falhar(el, motivoRede), { once: true });
+    };
+
     if (ehHls && window.Hls && Hls.isSupported()) {
-      novo = new Hls({ maxBufferLength: 30, enableWorker: true });
+      let errosRede = 0;
+      novo = new Hls({ maxBufferLength: 30, enableWorker: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2 });
       novo.loadSource(url);
       novo.attachMedia(el);
       novo.on(Hls.Events.ERROR, (_, d) => {
         if (!d.fatal) return;
-        if (d.type === Hls.ErrorTypes.NETWORK_ERROR) novo.startLoad();
-        else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) novo.recoverMediaError();
-        else el.dispatchEvent(new Event('falhou'));
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { novo.recoverMediaError(); return; }
+        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && ++errosRede < 2 && d.details !== 'manifestLoadError') { novo.startLoad(); return; }
+        // hls.js não conseguiu (servidor bloqueia navegador/CORS, offline ou http). Tenta o player nativo.
+        if (hlsNativo(el)) nativo(); else { novo.destroy(); novo = null; falhar(el, motivoRede); }
       });
     } else {
       el.src = url;
+      el.addEventListener('error', () => falhar(el, el.error && el.error.code === 3 ? 'formato' : motivoRede), { once: true });
     }
     el.play().catch(() => {});
-    return novo;
+    // Se em 20s nada começou a tocar, avisa
+    const timer = setTimeout(() => { if (el.readyState < 3 && el.isConnected) falhar(el, 'tempo'); }, 20000);
+    el.addEventListener('playing', () => clearTimeout(timer), { once: true });
+    el.addEventListener('emptied', () => clearTimeout(timer), { once: true });
+    return { destroy() { clearTimeout(timer); if (novo) novo.destroy(); }, original };
   }
+
+  const MOTIVOS = {
+    http: 'Este canal usa link <b>http://</b>, que o navegador bloqueia em sites https (como o GitHub Pages).<br><small>No APK esse tipo de link vai funcionar. Para testar agora, use <code>node servidor.js</code> no computador.</small>',
+    rede: 'O servidor deste canal não respondeu ou bloqueia reprodução pelo navegador.<br><small>O canal pode estar fora do ar ou bloqueado fora do Brasil. Alguns funcionam só no APK.</small>',
+    tempo: 'O canal demorou demais para responder.<br><small>Provavelmente está fora do ar. Tente outro canal.</small>',
+    formato: 'Este formato de vídeo não é suportado pelo navegador.<br><small>No APK mais formatos serão aceitos.</small>'
+  };
 
   function mostrarMsg(txt) { const m = $('player-msg'); m.innerHTML = txt; m.classList.toggle('oculto', !txt); }
   function carregando(sim) { $('player-carregando').classList.toggle('oculto', !sim); }
@@ -72,9 +107,7 @@ window.Player = (function () {
 
   video.addEventListener('playing', () => { carregando(false); mostrarMsg(''); });
   video.addEventListener('waiting', () => carregando(true));
-  const falha = () => { carregando(false); mostrarMsg('Não foi possível reproduzir este link.<br><small>Verifique se o link está correto e online.</small>'); };
-  video.addEventListener('error', falha);
-  video.addEventListener('falhou', falha);
+  video.addEventListener('falhou', (e) => { carregando(false); mostrarMsg(MOTIVOS[e.detail] || MOTIVOS.rede); });
   video.addEventListener('timeupdate', () => {
     if (aoVivo || !video.duration) return;
     $('pi-progresso').style.width = (video.currentTime / video.duration * 100) + '%';
@@ -145,7 +178,7 @@ window.Player = (function () {
       previewEl.muted = false; previewEl.playsInline = true;
       el.appendChild(previewEl);
       previewHls = carregar(previewEl, url.trim(), null);
-      previewEl.addEventListener('error', () => { el.innerHTML = '<span>Não foi possível carregar</span>'; });
+      previewEl.addEventListener('falhou', (e) => { el.innerHTML = '<span style="padding:20px;text-align:center">' + (MOTIVOS[e.detail] || MOTIVOS.rede) + '</span>'; });
     }, 600); // espera o usuário parar de navegar
   }
   function pararPreview() {
