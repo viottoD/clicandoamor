@@ -7,13 +7,14 @@ controle remoto. **Não vem com canais nem filmes** — você coloca os seus lin
 
 ## Onde colocar os links (o jeito fácil)
 
-No app, vá em **Ajustes → Minhas fontes**. Há três campos:
+No app, vá em **Ajustes → Minhas fontes**. Há quatro campos:
 
 | Campo | O que colar |
 |---|---|
 | **TV ao vivo** | link da sua lista de canais |
 | **Filmes** | link da sua lista de filmes |
 | **Séries** | link da sua lista de séries |
+| **Site** | endereço de uma página de site que tenha vídeos |
 
 Cole o link e clique em **Salvar e carregar**. Embaixo de cada campo aparece quantos itens
 foram lidos ou, se der erro, o motivo. Deixe em branco o que não for usar.
@@ -22,7 +23,13 @@ Cada campo aceita:
 - lista **.m3u / .m3u8** (formato IPTV padrão; categorias vêm do `group-title`, logos do `tvg-logo`);
 - **JSON / API** com uma lista de itens. O app reconhece campos como `name`/`title`/`nome`,
   `url`/`link`/`stream`, `logo`/`poster`/`capa`, `category`/`genre`, `description`/`overview`,
-  `year`, e para séries `series`, `season`, `episode`. Em séries também entende nomes com `S01E02`.
+  `year`, e para séries `series`, `season`, `episode`. Em séries também entende nomes com `S01E02`;
+- **página de site** (HTML): o app abre a página e pega os links diretos de vídeo (`.m3u8`, `.mp4`,
+  `.webm`...) e de listas `.m3u` que estiverem nela.
+
+No campo **Site**, transmissões (`.m3u8` e listas) vão para **Canais** e arquivos de vídeo (`.mp4`...)
+vão para **Filmes**. O nome vem do texto do link e a categoria do título da página. Players embutidos
+(iframe) e vídeos que o site só carrega por script não são lidos.
 
 Para deixar links fixos de fábrica (todos os aparelhos e o APK), preencha `FONTES_PADRAO`
 em `js/app.js`. Exemplo gratuito de canais públicos: `https://iptv-org.github.io/iptv/countries/br.m3u`.

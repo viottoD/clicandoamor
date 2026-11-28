@@ -6,6 +6,7 @@
          categoria/category/group/genero/genre · descricao/description/overview/sinopse · ano/year
          séries: serie/series/show · temporada/season · episodio/episode
      - JSON no mesmo formato do dados/conteudo.json (aoVivo / filmes / series)
+     - página de site (HTML): pega os links diretos de vídeo e de listas .m3u que estiverem na página
    Tudo que vier do link de Filmes vira filme, do link de Séries vira série, e assim por diante. */
 window.Fontes = (function () {
   /* Baixa um texto. Usa XMLHttpRequest porque, dentro do APK (arquivos locais),
@@ -157,6 +158,48 @@ window.Fontes = (function () {
     return M3U.itens(texto).map((i) => ({ ...i, descricao: '', ano: '', fundo: '', serie: '', temporada: 0, episodio: 0 }));
   }
 
+  // ---- Página de site (HTML) ----
+  const EXT_VIDEO = /\.(m3u8|mp4|webm|mkv|mov|ts|mpd)(\?[^"'\s<>]*)?$/i;
+  const EXT_LISTA = /\.m3u(\?[^"'\s<>]*)?$/i;
+  const ehHtml = (t) => /^<!doctype html|^<html|<head[\s>]|<body[\s>]/i.test(t.slice(0, 2000));
+  const semTags = (s) => s.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  const nomeDoArquivo = (u) => decodeURIComponent(u.split('?')[0].split('/').pop() || '').replace(/\.[a-z0-9]+$/i, '').replace(/[_\-.]+/g, ' ').trim();
+
+  // Procura no HTML links diretos de vídeo e de listas .m3u (em <a>, <video>, <source>, meta og:video e no texto/scripts)
+  async function itensDoHtml(html, base) {
+    const tituloPag = semTags((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || '') || 'Site';
+    const achados = new Map();
+    const abs = (h) => { try { return new URL(h.replace(/&amp;/g, '&').replace(/\\\//g, '/'), base).href; } catch { return ''; } };
+    const anotar = (href, nome) => {
+      const u = abs(href);
+      if (!/^https?:/i.test(u) || !(EXT_VIDEO.test(u) || EXT_LISTA.test(u))) return;
+      if (!achados.has(u) || (nome && !achados.get(u))) achados.set(u, nome || '');
+    };
+    let m;
+    const reA = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    while ((m = reA.exec(html))) anotar(m[1], semTags(m[2]));
+    const reSrc = /<(?:video|source)\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi;
+    while ((m = reSrc.exec(html))) anotar(m[1], '');
+    const reOg = /<meta\b[^>]*property\s*=\s*["']og:video(?::url|:secure_url)?["'][^>]*content\s*=\s*["']([^"']+)["']/gi;
+    while ((m = reOg.exec(html))) anotar(m[1], '');
+    const reSolto = /https?:(?:\/|\\\/){2}[^"'\s<>()]+?\.(?:m3u8?|mp4|webm|mkv|mov|mpd)(?:\?[^"'\s<>()]*)?(?=["'\s<>()]|$)/gi;
+    while ((m = reSolto.exec(html))) anotar(m[0], '');
+
+    const itens = [];
+    for (const [url, nome] of achados) {
+      if (EXT_LISTA.test(url) && itens.length < 60000) {
+        // link para uma lista .m3u dentro da página: abre a lista e junta os canais
+        try {
+          const t = await baixarComProxy(url);
+          if (/#EXTINF/i.test(t)) { itensDoM3u(t).forEach((i) => itens.push({ ...i, grupo: i.grupo || nome || tituloPag })); continue; }
+        } catch { /* lista fora do ar: ignora */ }
+        continue;
+      }
+      itens.push({ nome: nome || nomeDoArquivo(url) || 'Vídeo ' + (itens.length + 1), url, logo: '', grupo: tituloPag, numero: 0, tvgId: '', descricao: '', ano: '', fundo: '', serie: '', temporada: 0, episodio: 0 });
+    }
+    return itens;
+  }
+
   // ---- Converte a lista crua para a seção escolhida ----
   function comoTv(itens) {
     const cats = {}, aoVivo = [];
@@ -226,6 +269,9 @@ window.Fontes = (function () {
     if (t.startsWith('#EXTM3U') || /#EXTINF/i.test(t.slice(0, 5000))) {
       itens = itensDoM3u(t);
       guia = M3U.linkGuia(t);
+    } else if (ehHtml(t)) {
+      itens = await itensDoHtml(t, url);
+      if (!itens.length) throw new Error('Li a página do site, mas não achei links diretos de vídeo (.m3u8, .mp4) nem listas .m3u nela. Players embutidos ou vídeos carregados por script não são lidos.');
     } else {
       let json;
       try { json = JSON.parse(t.replace(/^\uFEFF/, '')); }
@@ -247,7 +293,12 @@ window.Fontes = (function () {
       if (!itens.length) throw new Error('Li o JSON da API, mas não achei links de vídeo (http...) nele. Recebi ' + resumoJson(json) + '.');
     }
     if (!itens.length) throw new Error('Li a lista, mas não encontrei nenhum item com link de vídeo.');
-    const dados = tipo === 'filmes' ? comoFilmes(itens) : tipo === 'series' ? comoSeries(itens) : comoTv(itens);
+    let dados;
+    if (tipo === 'site') {
+      // Site: transmissões (.m3u8 / listas) vão para Canais; arquivos de vídeo (.mp4...) vão para Filmes
+      const arquivo = (i) => /\.(mp4|webm|mkv|mov)(\?|$)/i.test(i.url);
+      dados = { ...comoTv(itens.filter((i) => !arquivo(i))), filmes: comoFilmes(itens.filter(arquivo)).filmes };
+    } else dados = tipo === 'filmes' ? comoFilmes(itens) : tipo === 'series' ? comoSeries(itens) : comoTv(itens);
     const total = tipo === 'series' ? dados.series.length : itens.length;
     return { dados, total, guia };
   }

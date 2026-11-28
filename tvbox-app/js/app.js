@@ -38,8 +38,8 @@ window.App = (function () {
   // MINHAS FONTES — um link para cada seção (lista .m3u ou JSON/API).
   // O usuário cola os links em Ajustes. Para deixar links fixos de fábrica (todos os aparelhos e o APK),
   // preencha aqui. Exemplo gratuito de canais públicos: 'https://iptv-org.github.io/iptv/countries/br.m3u'
-  const FONTES_PADRAO = { tv: '', filmes: '', series: '', epg: '' }; // epg: link do guia XMLTV (.xml / .xml.gz)
-  const NOMES_FONTE = { tv: 'TV ao vivo', filmes: 'Filmes', series: 'Séries' };
+  const FONTES_PADRAO = { tv: '', filmes: '', series: '', site: '', epg: '' }; // epg: link do guia XMLTV (.xml / .xml.gz)
+  const NOMES_FONTE = { tv: 'TV ao vivo', filmes: 'Filmes', series: 'Séries', site: 'Site' };
   function fontes() {
     const f = { ...FONTES_PADRAO, ...store.get('fontes', {}) };
     const antiga = store.get('fonteUrl', ''); // lista única da versão anterior
@@ -106,6 +106,7 @@ window.App = (function () {
         const um = r.total === 1;
         const unidade = tipo === 'tv' ? (um ? 'canal carregado' : 'canais carregados')
           : tipo === 'filmes' ? (um ? 'filme carregado' : 'filmes carregados')
+          : tipo === 'site' ? (um ? 'vídeo encontrado no site' : 'vídeos encontrados no site')
           : (um ? 'série carregada' : 'séries carregadas');
         statusFontes[tipo] = { ok: true, texto: r.total + ' ' + unidade };
         if (r.guia && r.guia.length) guiasDasListas.push(...r.guia);
@@ -329,12 +330,13 @@ window.App = (function () {
         <p class="sub-secao">${canais.length} canais · ${dados.filmes.length} filmes · ${dados.series.length} séries carregados</p>
         <div class="bloco">
           <h2>Minhas fontes</h2>
-          <p>Cole o link da sua lista <code>.m3u</code> ou da sua API (JSON). O app lê e coloca tudo na seção certa.
+          <p>Cole o link da sua lista <code>.m3u</code>, da sua API (JSON) ou de uma página de site. O app lê e coloca tudo na seção certa.
+          No campo <b>Site</b>, o app abre a página e pega os links diretos de vídeo (.m3u8, .mp4) e de listas .m3u que estiverem nela.
           Deixe em branco o que não for usar.</p>
           ${Object.keys(NOMES_FONTE).map((tipo) => {
             const st = statusFontes[tipo];
             return `<label class="fonte"><span class="fonte-nome">${NOMES_FONTE[tipo]}</span>
-              <input class="campo focusable" id="fonte-${tipo}" placeholder="Link da lista de ${NOMES_FONTE[tipo].toLowerCase()} (.m3u ou JSON)" value="${esc(fontes()[tipo])}" autocomplete="off">
+              <input class="campo focusable" id="fonte-${tipo}" placeholder="${tipo === 'site' ? 'Endereço de uma página com vídeos (https://...)' : 'Link da lista de ' + NOMES_FONTE[tipo].toLowerCase() + ' (.m3u, JSON ou site)'}" value="${esc(fontes()[tipo])}" autocomplete="off">
               ${st ? `<span class="fonte-status ${st.ok ? 'ok' : 'erro'}">${st.ok ? '✓ ' : '✕ '}${esc(st.texto)}</span>` : ''}</label>`;
           }).join('')}
           <label class="fonte"><span class="fonte-nome">Guia de programação (EPG)</span>
