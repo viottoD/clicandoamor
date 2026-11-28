@@ -1,0 +1,133 @@
+/* ClicTV — layout pensado para TV 1920x1080 / 1280x720, controlado por controle remoto */
+:root {
+  --bg: #0b0f1a;
+  --bg2: #121829;
+  --card: #1a2238;
+  --texto: #e8ecf6;
+  --texto2: #8d97b3;
+  --destaque: #ff5a1f;
+  --destaque2: #ffb347;
+  --foco: #ffffff;
+  --raio: 10px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--texto); font-family: "Segoe UI", Roboto, Arial, sans-serif; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+input { font: inherit; }
+.oculto { display: none !important; }
+
+#app { display: flex; height: 100vh; }
+
+/* ---------- MENU ---------- */
+#menu {
+  width: 96px; background: var(--bg2); display: flex; flex-direction: column; padding: 24px 12px; gap: 6px;
+  transition: width .2s; z-index: 5; flex-shrink: 0; overflow: hidden;
+}
+#menu.aberto { width: 240px; }
+.logo { font-size: 26px; font-weight: 800; padding: 0 10px 24px; white-space: nowrap; }
+.logo span { color: var(--destaque); }
+#menu:not(.aberto) .logo { font-size: 18px; padding-left: 4px; }
+.menu-item { display: flex; align-items: center; gap: 18px; padding: 14px 16px; border-radius: var(--raio); white-space: nowrap; color: var(--texto2); font-size: 20px; }
+.menu-item i { font-style: normal; width: 30px; text-align: center; font-size: 22px; }
+.menu-item.ativo { color: var(--texto); background: rgba(255,90,31,.15); }
+#menu:not(.aberto) .menu-item span { opacity: 0; }
+.relogio { margin-top: auto; text-align: center; color: var(--texto2); font-size: 20px; }
+
+/* ---------- FOCO (controle remoto) ---------- */
+.focusable { outline: none; transition: transform .12s, box-shadow .12s; }
+.focusable.focado { box-shadow: 0 0 0 3px var(--foco); transform: scale(1.04); z-index: 2; }
+.menu-item.focado { transform: none; background: var(--destaque); color: #fff; box-shadow: none; }
+
+/* ---------- TELAS ---------- */
+#conteudo { flex: 1; position: relative; overflow: hidden; }
+.tela { position: absolute; inset: 0; overflow-y: auto; padding: 32px 40px 60px; display: none; scrollbar-width: none; }
+.tela::-webkit-scrollbar { display: none; }
+.tela.ativa { display: block; }
+h1 { font-size: 32px; margin-bottom: 20px; }
+h2 { font-size: 22px; margin: 26px 0 12px; color: var(--texto); }
+.vazio { color: var(--texto2); padding: 40px 0; font-size: 20px; line-height: 1.6; }
+
+/* HERO */
+.hero { height: 360px; border-radius: 16px; position: relative; overflow: hidden; background: linear-gradient(120deg, #2a1a40, #0d2a4a); display: flex; align-items: flex-end; padding: 36px; margin-bottom: 10px; background-size: cover; background-position: center; }
+.hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,15,26,.95) 0%, rgba(11,15,26,.4) 60%, transparent); }
+.hero > * { position: relative; }
+.hero h1 { font-size: 44px; margin-bottom: 8px; }
+.hero p { color: var(--texto2); max-width: 640px; font-size: 18px; margin-bottom: 18px; }
+.botoes { display: flex; gap: 12px; flex-wrap: wrap; }
+.btn { padding: 12px 26px; border-radius: 8px; background: var(--card); font-size: 18px; font-weight: 600; }
+.btn.primario { background: var(--destaque); color: #fff; }
+
+/* FILEIRAS DE CARDS */
+.fileira { display: flex; gap: 18px; overflow-x: auto; padding: 10px 6px 16px; scroll-behavior: smooth; scrollbar-width: none; }
+.fileira::-webkit-scrollbar { display: none; }
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 22px; padding: 8px 6px; }
+
+.card { flex: 0 0 170px; border-radius: var(--raio); background: var(--card); overflow: hidden; }
+.card .capa { aspect-ratio: 2/3; background: linear-gradient(160deg, #2b3557, #161c30); display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; font-weight: 700; font-size: 18px; color: var(--texto2); background-size: cover; background-position: center; }
+.card .nome { padding: 10px 12px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .sem-link { font-size: 12px; color: var(--destaque2); padding: 0 12px 10px; }
+
+.card-canal { flex: 0 0 220px; }
+.card-canal .capa { aspect-ratio: 16/9; font-size: 20px; }
+
+/* ---------- AO VIVO ---------- */
+.aovivo { display: grid; grid-template-columns: 240px 380px 1fr; gap: 20px; height: calc(100vh - 64px); }
+.coluna { background: var(--bg2); border-radius: 12px; overflow-y: auto; padding: 10px; scrollbar-width: none; }
+.coluna::-webkit-scrollbar { display: none; }
+.item-lista { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 8px; font-size: 18px; color: var(--texto2); }
+.item-lista.ativo { color: var(--texto); background: rgba(255,90,31,.15); }
+.item-lista.focado { transform: none; background: var(--destaque); color: #fff; box-shadow: none; }
+.item-lista .num { width: 40px; flex-shrink: 0; color: inherit; opacity: .7; font-size: 15px; }
+.item-lista .mini-logo { width: 48px; height: 30px; border-radius: 4px; background: #232c47 center/contain no-repeat; flex-shrink: 0; }
+.item-lista .fav { margin-left: auto; color: var(--destaque2); }
+.item-lista .conta { margin-left: auto; font-size: 14px; opacity: .6; }
+.preview { display: flex; flex-direction: column; gap: 16px; }
+.preview-tela { background: #000; border-radius: 12px; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; color: var(--texto2); overflow: hidden; position: relative; }
+.preview-tela video { width: 100%; height: 100%; object-fit: contain; }
+.preview-info { background: var(--bg2); border-radius: 12px; padding: 20px; }
+.preview-info h3 { font-size: 24px; margin-bottom: 6px; }
+.preview-info p { color: var(--texto2); font-size: 16px; line-height: 1.5; }
+
+/* ---------- DETALHE ---------- */
+.detalhe { min-height: 100%; display: flex; gap: 40px; padding-top: 30px; }
+.detalhe .capa-grande { width: 280px; flex-shrink: 0; aspect-ratio: 2/3; border-radius: 12px; background: linear-gradient(160deg, #2b3557, #161c30) center/cover; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: var(--texto2); text-align: center; padding: 16px; }
+.detalhe .meta { color: var(--texto2); margin: 8px 0 16px; font-size: 18px; }
+.detalhe .descricao { font-size: 18px; line-height: 1.6; max-width: 760px; margin-bottom: 24px; }
+.temporadas { display: flex; gap: 10px; margin: 20px 0 10px; flex-wrap: wrap; }
+.chip { padding: 8px 18px; border-radius: 20px; background: var(--card); font-size: 16px; }
+.chip.ativo { background: var(--destaque); color: #fff; }
+.episodios { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.episodio { display: flex; gap: 14px; padding: 14px 18px; border-radius: 8px; background: var(--card); font-size: 17px; }
+.episodio .n { color: var(--destaque2); width: 40px; }
+
+/* ---------- BUSCA / CONFIG ---------- */
+.campo { width: 100%; max-width: 720px; padding: 16px 20px; border-radius: 10px; border: 2px solid #2b3557; background: var(--bg2); color: var(--texto); font-size: 20px; }
+.campo.focado { border-color: var(--foco); transform: none; }
+.config-bloco { background: var(--bg2); border-radius: 12px; padding: 24px; margin-bottom: 20px; max-width: 900px; }
+.config-bloco p { color: var(--texto2); margin: 6px 0 14px; line-height: 1.5; }
+.config-bloco code { background: #0b0f1a; padding: 2px 8px; border-radius: 4px; color: var(--destaque2); }
+.config-bloco .botoes { margin-top: 14px; }
+
+/* ---------- PLAYER ---------- */
+#player { position: fixed; inset: 0; background: #000; z-index: 50; }
+#video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+#player-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 60px 36px; background: linear-gradient(transparent, rgba(0,0,0,.9)); transition: opacity .3s; }
+#player-info.escondido { opacity: 0; }
+.pi-titulo { font-size: 32px; font-weight: 700; }
+.pi-sub { color: #bbb; font-size: 18px; margin: 4px 0 16px; }
+.pi-barra { height: 6px; background: rgba(255,255,255,.2); border-radius: 3px; overflow: hidden; }
+#pi-progresso { height: 100%; width: 0; background: var(--destaque); }
+.pi-tempo { margin-top: 8px; color: #ccc; font-size: 16px; }
+.pi-dica { margin-top: 10px; color: #777; font-size: 14px; }
+#player-msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: rgba(0,0,0,.8); padding: 24px 36px; border-radius: 12px; font-size: 22px; text-align: center; max-width: 70%; line-height: 1.5; }
+#player-carregando { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.spinner { width: 64px; height: 64px; border: 6px solid rgba(255,255,255,.2); border-top-color: var(--destaque); border-radius: 50%; animation: gira 1s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+
+#toast { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); background: var(--card); padding: 14px 28px; border-radius: 30px; font-size: 18px; z-index: 60; box-shadow: 0 6px 30px rgba(0,0,0,.5); }
+
+/* Telas menores (720p / navegador) */
+@media (max-width: 1300px) {
+  .aovivo { grid-template-columns: 200px 300px 1fr; }
+  .hero { height: 300px; }
+}

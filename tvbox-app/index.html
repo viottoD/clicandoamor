@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ClicTV</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <!-- MENU LATERAL -->
+    <nav id="menu">
+      <div class="logo">Clic<span>TV</span></div>
+      <button class="menu-item focusable" data-tela="inicio"><i>⌂</i><span>Início</span></button>
+      <button class="menu-item focusable" data-tela="aovivo"><i>📡</i><span>Ao Vivo</span></button>
+      <button class="menu-item focusable" data-tela="filmes"><i>🎬</i><span>Filmes</span></button>
+      <button class="menu-item focusable" data-tela="series"><i>📺</i><span>Séries</span></button>
+      <button class="menu-item focusable" data-tela="favoritos"><i>★</i><span>Favoritos</span></button>
+      <button class="menu-item focusable" data-tela="busca"><i>⌕</i><span>Buscar</span></button>
+      <button class="menu-item focusable" data-tela="config"><i>⚙</i><span>Ajustes</span></button>
+      <div class="relogio" id="relogio">--:--</div>
+    </nav>
+
+    <!-- CONTEÚDO -->
+    <main id="conteudo">
+      <section class="tela" id="tela-inicio"></section>
+      <section class="tela" id="tela-aovivo"></section>
+      <section class="tela" id="tela-filmes"></section>
+      <section class="tela" id="tela-series"></section>
+      <section class="tela" id="tela-favoritos"></section>
+      <section class="tela" id="tela-busca"></section>
+      <section class="tela" id="tela-config"></section>
+      <section class="tela" id="tela-detalhe"></section>
+    </main>
+  </div>
+
+  <!-- PLAYER EM TELA CHEIA -->
+  <div id="player" class="oculto">
+    <video id="video" playsinline></video>
+    <div id="player-info">
+      <div class="pi-titulo" id="pi-titulo"></div>
+      <div class="pi-sub" id="pi-sub"></div>
+      <div class="pi-barra"><div id="pi-progresso"></div></div>
+      <div class="pi-tempo" id="pi-tempo"></div>
+      <div class="pi-dica">OK: pausar · ◀ ▶: voltar/avançar 10s · ▲ ▼: trocar canal · Voltar: sair</div>
+    </div>
+    <div id="player-msg" class="oculto"></div>
+    <div id="player-carregando" class="oculto"><div class="spinner"></div></div>
+  </div>
+
+  <div id="toast" class="oculto"></div>
+
+  <script src="vendor/hls.min.js"></script>
+  <script src="js/m3u.js"></script>
+  <script src="js/navegacao.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClicTV Admin</title>
+<style>
+  :root { --bg:#0b0f1a; --bg2:#121829; --card:#1a2238; --t:#e8ecf6; --t2:#8d97b3; --d:#ff5a1f; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font-family:"Segoe UI",Roboto,Arial,sans-serif; font-size:14px; }
+  header { display:flex; align-items:center; gap:16px; padding:14px 24px; background:var(--bg2); position:sticky; top:0; z-index:3; flex-wrap:wrap; }
+  header b { font-size:20px; } header b span { color:var(--d); }
+  .abas { display:flex; gap:6px; }
+  .aba, button { background:var(--card); color:var(--t); border:0; padding:8px 14px; border-radius:6px; cursor:pointer; font:inherit; }
+  .aba.ativa, .primario { background:var(--d); color:#fff; }
+  .perigo { background:#5a1f1f; }
+  main { padding:20px 24px 80px; max-width:1300px; }
+  .bloco { background:var(--bg2); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .bloco-topo { display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+  input, textarea { background:var(--bg); color:var(--t); border:1px solid #2b3557; border-radius:6px; padding:7px 9px; font:inherit; width:100%; }
+  textarea { min-height:60px; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { padding:4px; text-align:left; vertical-align:top; } th { color:var(--t2); font-weight:500; }
+  .vazio-url { border-color:#a8641f; }
+  .dica { color:var(--t2); margin:0 0 16px; line-height:1.5; }
+  code { color:#ffb347; }
+  #status { margin-left:auto; color:var(--t2); }
+  .grade2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  @media (max-width:800px){ .grade2{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<header>
+  <b>Clic<span>TV</span> · Painel de links</b>
+  <div class="abas">
+    <button class="aba ativa" data-aba="aoVivo">Ao Vivo</button>
+    <button class="aba" data-aba="filmes">Filmes</button>
+    <button class="aba" data-aba="series">Séries</button>
+    <button class="aba" data-aba="importar">Importar M3U</button>
+  </div>
+  <span id="status"></span>
+  <button class="primario" id="salvar">💾 Salvar</button>
+</header>
+<main id="main"></main>
+
+<script src="js/m3u.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+let dados = null, aba = 'aoVivo', alterado = false;
+const marcar = () => { alterado = true; $('#status').textContent = 'Alterações não salvas'; };
+const urlCls = (u) => (!u || /COLE_AQUI/.test(u)) ? 'vazio-url' : '';
+const campo = (caminho, valor, ph = '', extra = '') => `<input data-c="${caminho}" value="${esc(valor)}" placeholder="${ph}" class="${extra}">`;
+
+function render() {
+  const m = $('#main');
+  if (aba === 'aoVivo') {
+    m.innerHTML = `<p class="dica">Cada bloco é uma <b>categoria</b>. Cole o link do canal (<code>.m3u8</code>, <code>.ts</code>, <code>.mp4</code>) na coluna <b>Link</b>. Campos laranja = sem link.</p>` +
+      dados.aoVivo.map((cat, i) => `<div class="bloco">
+        <div class="bloco-topo">${campo(`aoVivo.${i}.categoria`, cat.categoria, 'Nome da categoria')}
+          <button data-acao="addCanal" data-i="${i}">+ Canal</button><button class="perigo" data-acao="delCat" data-i="${i}">Excluir categoria</button></div>
+        <table><tr><th style="width:70px">Nº</th><th style="width:22%">Nome</th><th>Link</th><th style="width:22%">Logo (url da imagem)</th><th></th></tr>
+        ${cat.canais.map((c, j) => `<tr><td>${campo(`aoVivo.${i}.canais.${j}.numero`, c.numero)}</td><td>${campo(`aoVivo.${i}.canais.${j}.nome`, c.nome)}</td>
+          <td>${campo(`aoVivo.${i}.canais.${j}.url`, c.url, 'https://...m3u8', urlCls(c.url))}</td><td>${campo(`aoVivo.${i}.canais.${j}.logo`, c.logo, 'https://...png')}</td>
+          <td><button class="perigo" data-acao="delCanal" data-i="${i}" data-j="${j}">✕</button></td></tr>`).join('')}</table></div>`).join('') +
+      `<button data-acao="addCat">+ Nova categoria</button>`;
+  }
+  if (aba === 'filmes') {
+    m.innerHTML = `<p class="dica">Preencha o <b>Link</b> do vídeo e, se quiser, a <b>Capa</b> (url de uma imagem vertical).</p>
+      <button data-acao="addFilme">+ Novo filme</button><br><br>` +
+      dados.filmes.map((f, i) => `<div class="bloco"><div class="grade2">
+        ${campo(`filmes.${i}.titulo`, f.titulo, 'Título')}${campo(`filmes.${i}.url`, f.url, 'Link do vídeo', urlCls(f.url))}
+        ${campo(`filmes.${i}.genero`, f.genero, 'Gênero')}${campo(`filmes.${i}.ano`, f.ano, 'Ano')}
+        ${campo(`filmes.${i}.capa`, f.capa, 'Capa (url imagem)')}${campo(`filmes.${i}.fundo`, f.fundo, 'Fundo (url imagem, opcional)')}
+        ${campo(`filmes.${i}.duracao`, f.duracao, 'Duração')}<button class="perigo" data-acao="delFilme" data-i="${i}">Excluir filme</button></div>
+        <textarea data-c="filmes.${i}.descricao" placeholder="Descrição" style="margin-top:8px">${esc(f.descricao)}</textarea></div>`).join('');
+  }
+  if (aba === 'series') {
+    m.innerHTML = `<p class="dica">Cada série tem temporadas e cada temporada tem episódios com seu link.</p>
+      <button data-acao="addSerie">+ Nova série</button><br><br>` +
+      dados.series.map((s, i) => `<div class="bloco"><div class="grade2">
+        ${campo(`series.${i}.titulo`, s.titulo, 'Título')}${campo(`series.${i}.genero`, s.genero, 'Gênero')}
+        ${campo(`series.${i}.capa`, s.capa, 'Capa (url imagem)')}${campo(`series.${i}.ano`, s.ano, 'Ano')}</div>
+        <textarea data-c="series.${i}.descricao" placeholder="Descrição" style="margin-top:8px">${esc(s.descricao)}</textarea>
+        ${(s.temporadas || []).map((t, k) => `<div class="bloco" style="background:var(--bg);margin-top:10px">
+          <div class="bloco-topo"><b>Temporada</b> <span style="width:80px">${campo(`series.${i}.temporadas.${k}.numero`, t.numero)}</span>
+          <button data-acao="addEp" data-i="${i}" data-k="${k}">+ Episódio</button><button class="perigo" data-acao="delTemp" data-i="${i}" data-k="${k}">Excluir temporada</button></div>
+          <table><tr><th style="width:70px">Ep</th><th style="width:30%">Título</th><th>Link</th><th></th></tr>
+          ${t.episodios.map((e, j) => `<tr><td>${campo(`series.${i}.temporadas.${k}.episodios.${j}.numero`, e.numero)}</td>
+            <td>${campo(`series.${i}.temporadas.${k}.episodios.${j}.titulo`, e.titulo)}</td>
+            <td>${campo(`series.${i}.temporadas.${k}.episodios.${j}.url`, e.url, 'https://...', urlCls(e.url))}</td>
+            <td><button class="perigo" data-acao="delEp" data-i="${i}" data-k="${k}" data-j="${j}">✕</button></td></tr>`).join('')}</table></div>`).join('')}
+        <br><button data-acao="addTemp" data-i="${i}">+ Temporada</button> <button class="perigo" data-acao="delSerie" data-i="${i}">Excluir série</button></div>`).join('');
+  }
+  if (aba === 'importar') {
+    m.innerHTML = `<div class="bloco"><p class="dica">Cole aqui o conteúdo de uma lista <code>.m3u</code> que você tem direito de usar. Os itens serão <b>adicionados</b> (grupos com "filme" → Filmes, "série" → Séries, resto → Ao Vivo).</p>
+      <textarea id="m3u" style="min-height:300px" placeholder="#EXTM3U&#10;#EXTINF:-1 tvg-logo=&quot;...&quot; group-title=&quot;Notícias&quot;,Nome do canal&#10;https://..."></textarea><br><br>
+      <button class="primario" data-acao="importar">Importar</button></div>`;
+  }
+}
+
+function setCaminho(caminho, valor) {
+  const p = caminho.split('.'); let o = dados;
+  for (let i = 0; i < p.length - 1; i++) o = o[p[i]];
+  const k = p[p.length - 1];
+  o[k] = (k === 'numero' || k === 'ano') && valor !== '' && !isNaN(valor) ? Number(valor) : valor;
+}
+
+document.addEventListener('input', (e) => {
+  const c = e.target.dataset.c; if (!c) return;
+  setCaminho(c, e.target.value); marcar();
+  if (c.endsWith('.url')) e.target.className = urlCls(e.target.value);
+});
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('.aba');
+  if (a) { aba = a.dataset.aba; document.querySelectorAll('.aba').forEach((x) => x.classList.toggle('ativa', x === a)); render(); return; }
+  const b = e.target.closest('[data-acao]'); if (!b) return;
+  const { i, j, k } = b.dataset;
+  const ok = (msg) => confirm(msg);
+  switch (b.dataset.acao) {
+    case 'addCat': dados.aoVivo.push({ categoria: 'Nova categoria', canais: [] }); break;
+    case 'delCat': if (!ok('Excluir categoria inteira?')) return; dados.aoVivo.splice(i, 1); break;
+    case 'addCanal': { const cs = dados.aoVivo[i].canais; cs.push({ numero: (cs.at(-1)?.numero || 0) + 1, nome: 'Novo canal', logo: '', url: '' }); break; }
+    case 'delCanal': dados.aoVivo[i].canais.splice(j, 1); break;
+    case 'addFilme': dados.filmes.unshift({ titulo: 'Novo filme', ano: '', genero: '', duracao: '', descricao: '', capa: '', fundo: '', url: '' }); break;
+    case 'delFilme': if (!ok('Excluir filme?')) return; dados.filmes.splice(i, 1); break;
+    case 'addSerie': dados.series.unshift({ titulo: 'Nova série', ano: '', genero: '', descricao: '', capa: '', fundo: '', temporadas: [{ numero: 1, episodios: [] }] }); break;
+    case 'delSerie': if (!ok('Excluir série?')) return; dados.series.splice(i, 1); break;
+    case 'addTemp': { const ts = dados.series[i].temporadas; ts.push({ numero: ts.length + 1, episodios: [] }); break; }
+    case 'delTemp': if (!ok('Excluir temporada?')) return; dados.series[i].temporadas.splice(k, 1); break;
+    case 'addEp': { const es = dados.series[i].temporadas[k].episodios; es.push({ numero: es.length + 1, titulo: 'Episódio ' + (es.length + 1), url: '' }); break; }
+    case 'delEp': dados.series[i].temporadas[k].episodios.splice(j, 1); break;
+    case 'importar': {
+      const r = M3U.parse($('#m3u').value);
+      dados.aoVivo.push(...r.aoVivo); dados.filmes.push(...r.filmes); dados.series.push(...r.series);
+      alert(`Importado: ${r.aoVivo.reduce((n, c) => n + c.canais.length, 0)} canais, ${r.filmes.length} filmes, ${r.series.length} séries. Clique em Salvar.`);
+      break;
+    }
+  }
+  marcar(); render();
+});
+
+$('#salvar').onclick = async () => {
+  try {
+    const r = await fetch('/api/conteudo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
+    if (!r.ok) throw new Error((await r.json()).erro);
+    alterado = false; $('#status').textContent = 'Salvo ✓ ' + new Date().toLocaleTimeString();
+  } catch (e) { alert('Erro ao salvar: ' + e.message + '\nO painel precisa do servidor rodando (node servidor.js).'); }
+};
+window.addEventListener('beforeunload', (e) => { if (alterado) { e.preventDefault(); e.returnValue = ''; } });
+
+fetch('/api/conteudo').then((r) => r.json()).then((d) => {
+  dados = { aoVivo: [], filmes: [], series: [], ...d }; render();
+}).catch(() => { $('#main').innerHTML = '<p class="dica">Não consegui ler os dados. Rode <code>node servidor.js</code> dentro da pasta <code>tvbox-app</code> e abra <code>http://localhost:8080/admin.html</code>.</p>'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+{
+  "_LEIA_ME": "AQUI você coloca seus canais, filmes e séries. Troque os textos 'COLE_AQUI...' pelos seus links (.m3u8, .mp4, .ts). Itens com url vazia aparecem como 'Link não configurado'. Os 3 itens marcados como [Exemplo] usam vídeos de teste públicos só para você ver o player funcionando — pode apagar.",
+
+  "aoVivo": [
+    {
+      "categoria": "Abertos",
+      "canais": [
+        { "numero": 1, "nome": "Canal 1", "logo": "", "url": "COLE_AQUI_O_LINK_DO_CANAL" },
+        { "numero": 2, "nome": "Canal 2", "logo": "", "url": "COLE_AQUI_O_LINK_DO_CANAL" },
+        { "numero": 3, "nome": "[Exemplo] Teste HLS", "logo": "", "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" }
+      ]
+    },
+    {
+      "categoria": "Notícias",
+      "canais": [
+        { "numero": 10, "nome": "Notícias 1", "logo": "", "url": "COLE_AQUI_O_LINK_DO_CANAL" },
+        { "numero": 11, "nome": "Notícias 2", "logo": "", "url": "COLE_AQUI_O_LINK_DO_CANAL" }
+      ]
+    },
+    {
+      "categoria": "Esportes",
+      "canais": [
+        { "numero": 20, "nome": "Esporte 1", "logo": "", "url": "COLE_AQUI_O_LINK_DO_CANAL" },
+        { "numero": 21, "nome": "Esporte 2", "logo": "", "url": "COLE_AQUI_O_LINK_DO_CANAL" }
+      ]
+    },
+    {
+      "categoria": "Infantil",
+      "canais": [
+        { "numero": 30, "nome": "Infantil 1", "logo": "", "url": "COLE_AQUI_O_LINK_DO_CANAL" }
+      ]
+    }
+  ],
+
+  "filmes": [
+    {
+      "titulo": "[Exemplo] Big Buck Bunny",
+      "ano": 2008,
+      "genero": "Animação",
+      "duracao": "10 min",
+      "descricao": "Vídeo de teste de domínio aberto (Blender Foundation). Use para testar o player e depois apague.",
+      "capa": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/400px-Big_buck_bunny_poster_big.jpg",
+      "fundo": "",
+      "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+    },
+    { "titulo": "Filme 1", "ano": 2024, "genero": "Ação", "duracao": "", "descricao": "Descrição do filme.", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
+    { "titulo": "Filme 2", "ano": 2024, "genero": "Comédia", "duracao": "", "descricao": "Descrição do filme.", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
+    { "titulo": "Filme 3", "ano": 2023, "genero": "Drama", "duracao": "", "descricao": "Descrição do filme.", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" },
+    { "titulo": "Filme 4", "ano": 2023, "genero": "Ação", "duracao": "", "descricao": "Descrição do filme.", "capa": "", "fundo": "", "url": "COLE_AQUI_O_LINK_DO_FILME" }
+  ],
+
+  "series": [
+    {
+      "titulo": "[Exemplo] Série de Teste",
+      "ano": 2024,
+      "genero": "Teste",
+      "descricao": "Série de exemplo usando vídeos de teste públicos.",
+      "capa": "",
+      "fundo": "",
+      "temporadas": [
+        {
+          "numero": 1,
+          "episodios": [
+            { "numero": 1, "titulo": "Episódio 1", "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+            { "numero": 2, "titulo": "Episódio 2", "url": "COLE_AQUI_O_LINK_DO_EPISODIO" }
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Série 1",
+      "ano": 2024,
+      "genero": "Drama",
+      "descricao": "Descrição da série.",
+      "capa": "",
+      "fundo": "",
+      "temporadas": [
+        {
+          "numero": 1,
+          "episodios": [
+            { "numero": 1, "titulo": "Episódio 1", "url": "COLE_AQUI_O_LINK_DO_EPISODIO" },
+            { "numero": 2, "titulo": "Episódio 2", "url": "COLE_AQUI_O_LINK_DO_EPISODIO" }
+          ]
+        },
+        {
+          "numero": 2,
+          "episodios": [
+            { "numero": 1, "titulo": "Episódio 1", "url": "COLE_AQUI_O_LINK_DO_EPISODIO" }
+          ]
+        }
+      ]
+    }
+  ]
+}

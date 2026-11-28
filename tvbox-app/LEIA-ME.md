@@ -1,0 +1,41 @@
+# ClicTV — app de TV para TV box (Android)
+
+Player de IPTV próprio: menu lateral, TV ao vivo com pré-visualização, filmes, séries
+(temporadas/episódios), favoritos, "continuar assistindo", busca e navegação 100% pelo
+controle remoto. **Não vem com canais nem filmes** — você coloca os seus links.
+
+## Onde colocar os links
+
+**Opção 1 — editar o arquivo:** `dados/conteudo.json`
+Troque cada `COLE_AQUI_...` pelo link (`.m3u8`, `.mp4`...). Itens marcados `[Exemplo]`
+usam vídeos de teste públicos e podem ser apagados.
+
+**Opção 2 — painel no computador (mais fácil):**
+```
+cd tvbox-app
+node servidor.js
+```
+Abra http://localhost:8080/admin.html, cole os links, clique em **Salvar**.
+O app fica em http://localhost:8080 (setas do teclado = controle, Enter = OK, Esc = Voltar).
+
+**Opção 3 — lista online, sem gerar outro APK:** no app, vá em **Ajustes** e cole o link
+de uma lista `.m3u` ou de um `.json` no mesmo formato. Ela é somada ao conteúdo local.
+
+## Estrutura
+
+| Arquivo | O que é |
+|---|---|
+| `index.html`, `css/app.css` | Telas e visual |
+| `js/app.js` | Telas, favoritos, histórico, carregamento dos dados |
+| `js/navegacao.js` | Navegação pelo controle remoto |
+| `js/player.js` | Player (HLS via `vendor/hls.min.js`, MP4 nativo) |
+| `js/m3u.js` | Leitor de listas M3U |
+| `servidor.js` | Back-end: serve o app e salva o painel admin |
+| `admin.html` | Painel para colar os links |
+
+## APK
+Só depois da sua aprovação. Plano: empacotar com Capacitor (Android), com
+`mediaPlaybackRequiresUserGesture=false`, ícone/banner para Android TV e botão Voltar físico
+(já tratado no código).
+
+> Use apenas links de conteúdo que você tem direito de assistir.
