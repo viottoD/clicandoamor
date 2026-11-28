@@ -35,11 +35,18 @@ window.App = (function () {
   };
 
   // ---------- Dados ----------
-  // Lista padrão (opcional): link de uma lista .m3u que o app carrega ao abrir.
-  // Deixe vazio ('') para não carregar nenhuma. Exemplo gratuito de canais públicos:
-  //   'https://iptv-org.github.io/iptv/countries/br.m3u'
-  const LISTA_PADRAO = '';
-  const fonteUrl = () => store.get('fonteUrl', LISTA_PADRAO);
+  // MINHAS FONTES — um link para cada seção (lista .m3u ou JSON/API).
+  // O usuário cola os links em Ajustes. Para deixar links fixos de fábrica (todos os aparelhos e o APK),
+  // preencha aqui. Exemplo gratuito de canais públicos: 'https://iptv-org.github.io/iptv/countries/br.m3u'
+  const FONTES_PADRAO = { tv: '', filmes: '', series: '' };
+  const NOMES_FONTE = { tv: 'TV ao vivo', filmes: 'Filmes', series: 'Séries' };
+  function fontes() {
+    const f = { ...FONTES_PADRAO, ...store.get('fontes', {}) };
+    const antiga = store.get('fonteUrl', ''); // lista única da versão anterior
+    if (antiga && !store.get('fontes', null)) f.tv = antiga;
+    return f;
+  }
+  const statusFontes = {}; // tv/filmes/series -> { ok, texto }
 
   let dados = { aoVivo: [], filmes: [], series: [] };
   let canais = [];
@@ -90,11 +97,29 @@ window.App = (function () {
     try { base = await carregarFonte('dados/conteudo.json'); }
     catch (e) { console.warn('conteudo.json não carregado', e); }
     base = juntar(meusLinksComoDados(), base);
-    const extra = fonteUrl();
-    if (extra) {
-      try { base = juntar(base, await carregarFonte(extra)); }
-      catch (e) { toast('Não consegui carregar a lista online dos Ajustes'); }
-    }
+    const f = fontes();
+    const resultados = await Promise.all(Object.keys(NOMES_FONTE).map(async (tipo) => {
+      if (!f[tipo]) { statusFontes[tipo] = null; return null; }
+      try {
+        const r = await Fontes.ler(f[tipo], tipo);
+        const unidade = tipo === 'tv' ? 'canais carregados' : tipo === 'filmes' ? 'filmes carregados' : 'séries carregadas';
+        statusFontes[tipo] = { ok: true, texto: r.total + ' ' + unidade };
+        return r.dados;
+      } catch (e) {
+        statusFontes[tipo] = { ok: false, texto: e.message };
+        return null;
+      }
+    }));
+    resultados.forEach((d) => { if (d) base = juntar(base, d); });
+    const falhas = Object.keys(statusFontes).filter((k) => statusFontes[k] && !statusFontes[k].ok);
+    if (falhas.length) toast('Não consegui ler: ' + falhas.map((k) => NOMES_FONTE[k]).join(', ') + '. Veja em Ajustes.');
+    // Junta categorias de canais com o mesmo nome (ex.: "Notícias" do arquivo e da lista)
+    const porNome = {};
+    base.aoVivo = base.aoVivo.filter((c) => {
+      const k = String(c.categoria || '').trim().toLowerCase();
+      if (porNome[k]) { porNome[k].canais.push(...(c.canais || [])); return false; }
+      porNome[k] = c; c.canais = c.canais || []; return true;
+    });
     dados = base;
     canais = [];
     Object.keys(porId).forEach((k) => delete porId[k]);
@@ -190,9 +215,9 @@ window.App = (function () {
             <div class="hero-selo">${destaque ? 'Destaque' : 'Bem-vindo'}</div>
             <h1 class="hero-titulo">${destaque ? esc(destaque.titulo) : 'ClicTV'}</h1>
             <div class="hero-meta">${destaque ? metaHtml(destaque) : ''}</div>
-            <p class="hero-desc">${destaque ? esc(destaque.descricao || '') : 'Adicione seus links pelo botão + no topo, no arquivo dados/conteudo.json ou em Ajustes.'}</p>
+            <p class="hero-desc">${destaque ? esc(destaque.descricao || '') : 'Vá em Ajustes e cole o link da sua lista de TV, de filmes ou de séries.'}</p>
             <div class="botoes">
-              ${destaque ? `<button class="btn btn-play focusable" data-abrir="${esc(destaque.id)}">▶ Assistir</button>` : `<button class="btn btn-play focusable" data-acao="add">+ Adicionar link</button>`}
+              ${destaque ? `<button class="btn btn-play focusable" data-abrir="${esc(destaque.id)}">▶ Assistir</button>` : `<button class="btn btn-play focusable" data-ir="config">Colar meus links</button>`}
               <button class="btn btn-sec focusable" data-ir="aovivo">Canais ao vivo</button>
             </div>
           </div>
@@ -258,22 +283,27 @@ window.App = (function () {
       return `<h1 class="titulo-secao">Ajustes</h1>
         <p class="sub-secao">${canais.length} canais · ${dados.filmes.length} filmes · ${dados.series.length} séries carregados</p>
         <div class="bloco">
+          <h2>Minhas fontes</h2>
+          <p>Cole o link da sua lista <code>.m3u</code> ou da sua API (JSON). O app lê e coloca tudo na seção certa.
+          Deixe em branco o que não for usar.</p>
+          ${Object.keys(NOMES_FONTE).map((tipo) => {
+            const st = statusFontes[tipo];
+            return `<label class="fonte"><span class="fonte-nome">${NOMES_FONTE[tipo]}</span>
+              <input class="campo focusable" id="fonte-${tipo}" placeholder="Link da lista de ${NOMES_FONTE[tipo].toLowerCase()} (.m3u ou JSON)" value="${esc(fontes()[tipo])}" autocomplete="off">
+              ${st ? `<span class="fonte-status ${st.ok ? 'ok' : 'erro'}">${st.ok ? '✓ ' : '✕ '}${esc(st.texto)}</span>` : ''}</label>`;
+          }).join('')}
+          <div class="botoes">
+            <button class="btn btn-primario focusable" id="btn-salvar-fontes">Salvar e carregar</button>
+            <button class="btn btn-ghost focusable" id="btn-limpar-fontes">Limpar os três</button>
+          </div>
+        </div>
+        <div class="bloco">
           <h2>Meus links</h2>
           <p>Links que você adicionou pelo botão <b>+</b> no topo. Ficam salvos neste aparelho.</p>
           <div class="botoes"><button class="btn btn-primario focusable" data-acao="add">+ Adicionar link</button></div>
           <div class="meus-links">${meus.map((l, i) => `<div class="meu-link"><span class="t">${nomesTipo[l.tipo]}</span>
             <span>${esc(l.tipo === 'episodio' ? `${l.serie} T${l.temp}E${l.ep}` : l.nome)}</span><span class="u">${esc(l.url)}</span>
             <button class="focusable" data-remover-link="${i}">Remover</button></div>`).join('') || '<p style="margin:12px 0 0">Nenhum link adicionado ainda.</p>'}</div>
-        </div>
-        <div class="bloco">
-          <h2>Lista online</h2>
-          <p>Link de uma lista <code>.m3u</code> / <code>.m3u8</code> ou de um <code>.json</code> no formato do <code>dados/conteudo.json</code>.
-          Ela é somada ao resto e você atualiza os canais sem gerar outro APK. Exemplo gratuito de canais públicos do Brasil: <code>https://iptv-org.github.io/iptv/countries/br.m3u</code></p>
-          <input class="campo focusable" id="campo-fonte" placeholder="https://..." value="${esc(fonteUrl())}">
-          <div class="botoes">
-            <button class="btn btn-primario focusable" id="btn-salvar-fonte">Salvar e recarregar</button>
-            <button class="btn btn-ghost focusable" id="btn-limpar-fonte">Remover lista</button>
-          </div>
         </div>
         <div class="bloco">
           <h2>Capas e sinopses (TMDB)</h2>
@@ -503,8 +533,13 @@ window.App = (function () {
 
   function ligarConfig() {
     const recarregar = async (msg) => { toast('Carregando…'); await carregarDados(); toast(msg); mostrar('config'); };
-    $('#btn-salvar-fonte').onclick = () => { store.set('fonteUrl', $('#campo-fonte').value.trim()); recarregar('Conteúdo atualizado'); };
-    $('#btn-limpar-fonte').onclick = () => { store.set('fonteUrl', ''); recarregar('Lista removida'); };
+    $('#btn-salvar-fontes').onclick = () => {
+      const f = {};
+      Object.keys(NOMES_FONTE).forEach((tipo) => { f[tipo] = $('#fonte-' + tipo).value.trim(); });
+      store.set('fontes', f); store.set('fonteUrl', '');
+      recarregar('Fontes carregadas');
+    };
+    $('#btn-limpar-fontes').onclick = () => { store.set('fontes', { tv: '', filmes: '', series: '' }); store.set('fonteUrl', ''); recarregar('Fontes removidas'); };
     $('#btn-salvar-tmdb').onclick = async () => {
       const k = $('#campo-tmdb').value.trim();
       if (!k) { toast('Cole a chave antes de salvar'); return; }

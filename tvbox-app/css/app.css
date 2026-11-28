@@ -153,6 +153,12 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .meu-link .u { color: var(--texto2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .meu-link button { color: #fca5a5; padding: 6px 10px; border-radius: 6px; }
 
+.fonte { display: block; margin-bottom: 16px; }
+.fonte-nome { display: block; font-size: 15px; font-weight: 700; color: var(--texto); }
+.fonte-status { display: block; font-size: 14px; margin-top: 6px; line-height: 1.4; }
+.fonte-status.ok { color: #4ade80; }
+.fonte-status.erro { color: #fca5a5; }
+
 /* ---------- JANELA (MODAL) ---------- */
 .modal-fundo { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 40; display: flex; align-items: center; justify-content: center; }
 .modal { width: min(640px, 92vw); max-height: 90vh; overflow-y: auto; background: var(--bg2); border: 1px solid var(--linha); border-radius: 14px; }

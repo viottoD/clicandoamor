@@ -9,9 +9,9 @@ window.M3U = (function () {
     return m ? m[1].trim() : '';
   }
 
-  function parse(texto) {
+  function itens(texto) {
     const linhas = texto.split(/\r?\n/);
-    const itens = [];
+    const lista = [];
     let atual = null;
     for (const bruta of linhas) {
       const l = bruta.trim();
@@ -26,12 +26,14 @@ window.M3U = (function () {
         };
       } else if (!l.startsWith('#') && atual) {
         atual.url = l;
-        itens.push(atual);
+        lista.push(atual);
         atual = null;
       }
     }
-    return organizar(itens);
+    return lista;
   }
+
+  function parse(texto) { return organizar(itens(texto)); }
 
   function organizar(itens) {
     const dados = { aoVivo: [], filmes: [], series: [] };
@@ -68,5 +70,5 @@ window.M3U = (function () {
     return dados;
   }
 
-  return { parse };
+  return { parse, itens };
 })();

@@ -5,30 +5,35 @@ canais com categorias na lateral, filmes, séries
 (temporadas/episódios), favoritos, "continuar assistindo", busca e navegação 100% pelo
 controle remoto. **Não vem com canais nem filmes** — você coloca os seus links.
 
-## Onde colocar os links
+## Onde colocar os links (o jeito fácil)
 
-**Opção 0 — direto no app:** botão **+** no topo (ou Ajustes → Meus links). Escolha Canal, Filme
-ou Episódio de série, cole o link e pronto. Fica salvo no aparelho.
+No app, vá em **Ajustes → Minhas fontes**. Há três campos:
 
-**Opção 1 — editar o arquivo:** `dados/conteudo.json`
-Troque cada `COLE_AQUI_...` pelo link (`.m3u8`, `.mp4`...). Itens marcados `[Exemplo]`
-usam vídeos de teste públicos e podem ser apagados.
+| Campo | O que colar |
+|---|---|
+| **TV ao vivo** | link da sua lista de canais |
+| **Filmes** | link da sua lista de filmes |
+| **Séries** | link da sua lista de séries |
 
-**Opção 2 — painel no computador (mais fácil):**
-```
-cd tvbox-app
-node servidor.js
-```
-Abra http://localhost:8080/admin.html, cole os links, clique em **Salvar**.
-O app fica em http://localhost:8080 (setas do teclado = controle, Enter = OK, Esc = Voltar).
+Cole o link e clique em **Salvar e carregar**. Embaixo de cada campo aparece quantos itens
+foram lidos ou, se der erro, o motivo. Deixe em branco o que não for usar.
 
-**Opção 3 — lista online, sem gerar outro APK:** no app, vá em **Ajustes** e cole o link
-de uma lista `.m3u` ou de um `.json` no mesmo formato. Ela é somada ao conteúdo local.
+Cada campo aceita:
+- lista **.m3u / .m3u8** (formato IPTV padrão; categorias vêm do `group-title`, logos do `tvg-logo`);
+- **JSON / API** com uma lista de itens. O app reconhece campos como `name`/`title`/`nome`,
+  `url`/`link`/`stream`, `logo`/`poster`/`capa`, `category`/`genre`, `description`/`overview`,
+  `year`, e para séries `series`, `season`, `episode`. Em séries também entende nomes com `S01E02`.
 
-O app vem sem lista padrão. Em **Ajustes** você cola o link que quiser ou clica em
-**Remover lista**. A escolha fica salva no aparelho. Para deixar uma lista fixa de fábrica
-(vale para todos os aparelhos e para o APK), coloque o link em `LISTA_PADRAO` em `js/app.js`.
-Exemplo gratuito de canais públicos: `https://iptv-org.github.io/iptv/countries/br.m3u`.
+Para deixar links fixos de fábrica (todos os aparelhos e o APK), preencha `FONTES_PADRAO`
+em `js/app.js`. Exemplo gratuito de canais públicos: `https://iptv-org.github.io/iptv/countries/br.m3u`.
+
+**Outros jeitos (opcionais):**
+- botão **+** no topo: um canal, filme ou episódio por vez (fica salvo no aparelho);
+- arquivo `dados/conteudo.json`: cadastro à mão, no formato dos exemplos;
+- painel `admin.html` (com `node servidor.js` rodando no computador).
+
+Se um link funcionar no VLC mas não no navegador, o servidor está bloqueando navegadores
+(CORS) ou o link é `http://` num site `https://`. No APK esses bloqueios não existem.
 
 ## Capas e sinopses automáticas (TMDB)
 Em **Ajustes → Capas e sinopses (TMDB)** cole sua chave gratuita do TMDB (themoviedb.org →
@@ -45,6 +50,7 @@ filmes e séries pelo nome. Campos que você já preencheu não são trocados, e
 | `js/navegacao.js` | Navegação pelo controle remoto |
 | `js/player.js` | Player (HLS via `vendor/hls.min.js`, MP4 nativo) |
 | `js/m3u.js` | Leitor de listas M3U |
+| `js/fontes.js` | Lê os links de Ajustes (M3U ou JSON) e separa em TV, Filmes e Séries |
 | `js/tmdb.js` | Capas e sinopses automáticas pelo TMDB |
 | `servidor.js` | Back-end: serve o app e salva o painel admin |
 | `admin.html` | Painel para colar os links |
