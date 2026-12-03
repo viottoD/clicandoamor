@@ -168,9 +168,15 @@ window.Player = (function () {
     frame.setAttribute('allowfullscreen', 'true');
     frame.referrerPolicy = 'origin';
     frame.src = item.url.trim();
-    frame.addEventListener('load', () => carregando(false));
+    frame.addEventListener('load', () => { carregando(false); focarEmbed(); });
     box.appendChild(frame);
     mostrarMsg('');
+  }
+  // Passa o controle remoto/teclado para o player embutido (OK, setas, play/pausa vão direto para ele)
+  function focarEmbed() {
+    const f = $('player-embed').querySelector('iframe');
+    if (!f) return;
+    try { f.focus(); if (f.contentWindow) f.contentWindow.focus(); } catch (e) { /* outro domínio: o foco no iframe já basta */ }
   }
   function tocarYoutube(item) {
     if (hls) { hls.destroy(); hls = null; }
@@ -254,11 +260,13 @@ window.Player = (function () {
     if (ehVoltar) { fechar(); return true; }
     mostrarInfo();
     if (modoEmbed) {
+      // Só troca de canal; o resto (OK, setas, espaço) segue para o player embutido
       switch (e.key) {
-        case 'ArrowUp': case 'ChannelUp': trocar(-1); return true;
-        case 'ArrowDown': case 'ChannelDown': trocar(1); return true;
+        case 'ChannelUp': trocar(-1); return true;
+        case 'ChannelDown': trocar(1); return true;
       }
-      return true;
+      focarEmbed();
+      return 'passar';
     }
     if (modoYt) {
       const yt = YouTube.controle;

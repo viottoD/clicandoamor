@@ -58,7 +58,11 @@ window.Nav = (function () {
     const emInput = document.activeElement && document.activeElement.tagName === 'INPUT';
     const ehVoltar = VOLTAR.includes(e.key) || e.keyCode === 4 || e.keyCode === 10009;
 
-    if (interceptador && interceptador(e, ehVoltar)) { e.preventDefault(); return; }
+    if (interceptador) {
+      const r = interceptador(e, ehVoltar);
+      if (r === 'passar') return;            // tecla segue para o player embutido, sem mexer no app
+      if (r) { e.preventDefault(); return; }
+    }
 
     if (emInput) {
       const inp = document.activeElement;
