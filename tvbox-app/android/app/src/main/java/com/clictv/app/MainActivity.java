@@ -335,14 +335,6 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onDestroy() {
-        if (fimDownload != null) {
-            try { unregisterReceiver(fimDownload); } catch (Exception ignorado) { /* já removido */ }
-        }
-        super.onDestroy();
-    }
-
-    @Override
     protected void onActivityResult(int pedido, int resultado, Intent dados) {
         if (pedido == PEDIDO_ARQUIVO && arquivoEscolhido != null) {
             Uri u = (resultado == RESULT_OK && dados != null) ? dados.getData() : null;
@@ -373,6 +365,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (fimDownload != null) {
+            try { unregisterReceiver(fimDownload); } catch (Exception ignorado) { /* já removido */ }
+        }
         if (web != null) web.destroy();
         super.onDestroy();
     }
