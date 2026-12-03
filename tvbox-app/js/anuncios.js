@@ -1,0 +1,248 @@
+/* Anúncios nos players embed (roda DENTRO da página do player, no APK).
+   O APK injeta este arquivo em todas as partes da página (inclusive iframes de anúncio).
+   Enquanto um anúncio de vídeo estiver passando:
+     - a tela fica preta (o anúncio é escondido)
+     - o som é cortado (o app avisa o Android pela ponte ClicTVAds)
+     - só o botão "Pular" aparece, e apenas quando ele já pode ser apertado.
+   Reconhece os players mais comuns: Google IMA, JW Player, Video.js, Fluid Player, YouTube
+   e botões com o texto "Pular" / "Skip".                                                      */
+(function () {
+  if (window.__clictvAds) return;
+  window.__clictvAds = true;
+
+  const id = Math.random().toString(36).slice(2);
+  const ponte = window.ClicTVAds;
+  const DOMINIOS_ANUNCIO = /(imasdk\.googleapis|doubleclick|googlesyndication|googleadservices|adservice\.google|vast|vpaid|adsterra|popads|propeller|exoclick|juicyads|trafficjunky|adnxs|spotx|springserve|vidoomy|aniview|adtelligent)/i;
+  const EH_FRAME_ANUNCIO = DOMINIOS_ANUNCIO.test(location.hostname);
+
+  // Classes que os players colocam enquanto o anúncio passa
+  const MARCAS = ['.jw-flag-ads', '.vjs-ad-playing', '.ad-showing', '.ad-interrupting', '.videoAdUi',
+    '.fluid_ad_playing', '.plyr--ad-playing', '.fp-is-ad', '.ima-ad-playing'];
+  // Botões de pular conhecidos
+  const PULAR = ['.videoAdUiSkipButton', '.ytp-ad-skip-button', '.ytp-ad-skip-button-modern', '.ytp-skip-ad-button',
+    '.jw-skip', '.vjs-ad-skip', '.skip_button', '.skip-button', '.skipButton', '.ima-skip', '[class*="skip" i]', '[id*="skip" i]'];
+  const TEXTO_PULAR = /^\s*(pular|skip|ignorar|fechar an[uú]ncio|close ad)/i;
+  // Frases que só aparecem em anúncio de vídeo (não pega "Publicidade" de banner comum)
+  const TEXTO_ANUNCIO = /(pular an[uú]ncio|skip ad|pular em \d|skip in \d|an[uú]ncio \d+ de \d+|ad \d+ of \d+|seu v[ií]deo come[cç]ar[aá] em|your video will (begin|play) in|an[uú]ncio\s*[·•:]\s*\d|\bad\s*[·•:]\s*\d)/i;
+
+  const classe = (el) => (typeof el.className === 'string' ? el.className : el.getAttribute('class') || '');
+  const NAO_EH_ANUNCIO = /skip to|pular para|skip intro|pular abertura|pular introdu|skip recap|skip navigation/i;
+
+  function visivel(el) {
+    if (!el || !el.getClientRects().length) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    if (r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) return false; // fora da tela
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05;
+  }
+  function videoTocando() {
+    return [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && v.readyState > 2 && visivel(v));
+  }
+
+  function botoesPular() {
+    const achados = new Set();
+    PULAR.forEach((sel, i) => {
+      const generico = i >= PULAR.length - 2; // [class*=skip] / [id*=skip]: só vale se o texto parecer de anúncio
+      try {
+        document.querySelectorAll(sel).forEach((el) => {
+          const t = (el.textContent || '').trim();
+          if (generico && !(t.length < 40 && (TEXTO_PULAR.test(t) || /\d/.test(t)))) return;
+          achados.add(el);
+        });
+      } catch (e) { /* seletor não suportado */ }
+    });
+    document.querySelectorAll('button, [role="button"], a, div, span').forEach((el) => {
+      if (el.children.length > 3) return;
+      const t = (el.textContent || '').trim();
+      if (t.length < 40 && TEXTO_PULAR.test(t)) achados.add(el);
+    });
+    // fica só com o elemento mais de fora de cada botão
+    return [...achados].filter((el) => !NAO_EH_ANUNCIO.test(el.textContent || '') && visivel(el) && el.getBoundingClientRect().width < 500 && ![...achados].some((o) => o !== el && o.contains(el)));
+  }
+  function ativo(el) {
+    const t = (el.textContent || '').trim();
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+    if (/disabled|inactive|countdown|waiting|unskippable/i.test(classe(el))) return false;
+    if (/\d/.test(t) && !/skippable/i.test(classe(el))) return false; // "Pular em 5", "Skip in 3"
+    return true;
+  }
+
+  function temMarca() {
+    return MARCAS.some((sel) => { const el = document.querySelector(sel); return el && visivel(el); });
+  }
+  function temTextoAnuncio() {
+    const b = document.body;
+    if (!b) return false;
+    return TEXTO_ANUNCIO.test((b.innerText || '').slice(0, 4000));
+  }
+
+  // ---------- tela preta ----------
+  let estilo = null;
+  const CSS = `
+    html, body { background: #000 !important; }
+    body * { visibility: hidden !important; }
+    iframe, [data-clictv-pular], [data-clictv-pular] * { visibility: visible !important; }
+    [data-clictv-pular] { z-index: 2147483647 !important; outline: 3px solid #fff !important; outline-offset: 2px; }
+    video { opacity: 0 !important; }`;
+  function telaPreta(sim) {
+    if (sim && !estilo) {
+      estilo = document.createElement('style');
+      estilo.textContent = CSS;
+      (document.head || document.documentElement).appendChild(estilo);
+    } else if (!sim && estilo) {
+      estilo.remove(); estilo = null;
+      document.querySelectorAll('[data-clictv-pular]').forEach((el) => el.removeAttribute('data-clictv-pular'));
+    }
+  }
+
+  // ---------- som ----------
+  const mutadosPorNos = new Set();
+  function semSom(sim) {
+    document.querySelectorAll('video, audio').forEach((v) => {
+      if (sim && !v.muted) { v.muted = true; mutadosPorNos.add(v); }
+    });
+    if (!sim) { mutadosPorNos.forEach((v) => { v.muted = false; }); mutadosPorNos.clear(); }
+  }
+
+  // Clique "de verdade" (alguns players só aceitam a sequência completa de eventos)
+  function clicar(el) {
+    try {
+      const r = el.getBoundingClientRect();
+      const o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach((t) => el.dispatchEvent(new (t.startsWith('pointer') && window.PointerEvent ? PointerEvent : MouseEvent)(t, o)));
+      el.click();
+    } catch (e) { /* elemento sumiu */ }
+  }
+
+  // Anúncio sem botão (ou antes dele liberar): acelera até o fim. Só em vídeo curto e com duração
+  // conhecida, para nunca mexer em canal ao vivo (que não tem fim).
+  function acelerar() {
+    document.querySelectorAll('video').forEach((v) => {
+      if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 180) return;
+      try { v.muted = true; v.playbackRate = 16; } catch (e) { /* player não deixa */ }
+    });
+  }
+  function voltarVelocidade() {
+    document.querySelectorAll('video').forEach((v) => { if (v.playbackRate > 1) try { v.playbackRate = 1; } catch (e) {} });
+  }
+
+  // ---------- pop-ups dentro da página (janelas por cima do player) ----------
+  const TEXTO_FECHAR = /^\s*(×|✕|✖|x|fechar|close|continuar|continue|ok|entendi|aceitar|accept|assistir|watch|pular|skip)\s*$/i;
+  function ehPlayer(el, area) {
+    if (el.querySelector('video')) return true;
+    return [...el.querySelectorAll('iframe')].some((f) => { const q = f.getBoundingClientRect(); return q.width * q.height > area * 0.35; });
+  }
+  function fecharPopups() {
+    const area = innerWidth * innerHeight;
+    // só depois que o player existe, para não esconder a página antes de ele montar
+    if (!ehPlayer(document.body, area)) return;
+    const candidatos = new Set(document.body.children);
+    document.querySelectorAll('body *').forEach((el) => { if (candidatos.size < 400 && el.style && /fixed/i.test(el.style.position)) candidatos.add(el); });
+    candidatos.forEach((el) => {
+      if (el.hasAttribute('data-clictv-fechado') || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return;
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && cs.position !== 'absolute') return;
+      const z = parseInt(cs.zIndex, 10) || 0;
+      if (z < 10 || !visivel(el)) return;
+      const r = el.getBoundingClientRect();
+      // banner de anúncio flutuando num canto (z-index altíssimo, fixo, pequeno) também some
+      const bannerFlutuante = cs.position === 'fixed' && z >= 99999 && !ehPlayer(el, area);
+      if (!bannerFlutuante && (r.width * r.height < area * 0.2 || ehPlayer(el, area))) return;
+      const botao = [...el.querySelectorAll('button, a, span, div, i, [aria-label]')].find((b) => b.children.length <= 1 && visivel(b) &&
+        (TEXTO_FECHAR.test(b.textContent || '') || /close|fechar|dismiss/i.test((b.getAttribute('aria-label') || '') + ' ' + classe(b))));
+      if (botao) clicar(botao); // pop-up de anúncio que abrir é descartado pelo app
+      el.setAttribute('data-clictv-fechado', '');
+      el.style.setProperty('display', 'none', 'important');
+    });
+  }
+
+  // ---------- play automático ----------
+  // Nos primeiros 40s da página: dá play no vídeo parado e aperta o botão grande de play do player.
+  // Depois que o vídeo tocou uma vez, para de insistir (para não brigar com quem pausar de propósito).
+  const BOTOES_PLAY = ['.jw-display-icon-display', '.jw-icon-display', '.vjs-big-play-button', '.plyr__control--overlaid',
+    '.fp-play', '.fp-ui', '.play-wrapper', '.player-poster', '.media-control-button[data-play]', '.ytp-large-play-button',
+    '.fluid_initial_play', '.mejs__overlay-play', '.dplayer-mobile-play', '.big-play', '.play-button', '.btn-play', '#play',
+    '[aria-label="Play" i]', '[aria-label="Reproduzir" i]', '[title="Play" i]'];
+  const inicio = Date.now();
+  let jaTocou = false, ultimoPlay = 0, conteudoAvisado = false;
+  function darPlay() {
+    if (jaTocou || EH_FRAME_ANUNCIO || Date.now() - inicio > 40000 || Date.now() - ultimoPlay < 1500) return;
+    ultimoPlay = Date.now();
+    const videos = [...document.querySelectorAll('video')];
+    let tentou = false;
+    videos.forEach((v) => {
+      if (v.paused && !v.ended && (v.currentSrc || v.src || v.querySelector('source'))) {
+        tentou = true;
+        const p = v.play();
+        if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); }); // aparelho exige sem som: toca mudo
+      }
+    });
+    if (tentou && videos.some((v) => !v.paused)) return;
+    for (const sel of BOTOES_PLAY) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch (e) { continue; }
+      if (el && visivel(el)) { clicar(el); return; }
+    }
+  }
+
+  let emAnuncio = false, ultimoSinal = 0, botaoFocado = null, ultimoClique = 0, pedidoVisto = 0;
+  function verificar() {
+    if (!document.body) return;
+    // Enquanto a tela está preta, os elementos ficam invisíveis; tira o estilo um instante para medir
+    if (estilo) estilo.disabled = true;
+    const botoes = botoesPular();
+    const forte = temMarca() || botoes.length > 0 || (EH_FRAME_ANUNCIO && videoTocando());
+    const anuncio = forte || temTextoAnuncio();
+    if (estilo) estilo.disabled = false;
+    try { fecharPopups(); } catch (e) { /* página diferente do esperado */ }
+
+    if (anuncio) ultimoSinal = Date.now();
+    const agora = anuncio || (emAnuncio && Date.now() - ultimoSinal < 1500); // evita piscar entre dois anúncios
+
+    if (agora !== emAnuncio) {
+      emAnuncio = agora;
+      telaPreta(agora);
+      if (!agora) { semSom(false); voltarVelocidade(); botaoFocado = null; }
+    }
+    let pronto = null;
+    if (agora) {
+      if (forte) acelerar();
+      semSom(true);
+      // marca só o botão de pular que já está ativo
+      document.querySelectorAll('[data-clictv-pular]').forEach((el) => el.removeAttribute('data-clictv-pular'));
+      pronto = botoes.find(ativo) || null;
+      if (pronto) {
+        pronto.setAttribute('data-clictv-pular', '');
+        if (botaoFocado !== pronto) { botaoFocado = pronto; try { if (pronto.tabIndex < 0) pronto.tabIndex = 0; pronto.focus(); } catch (e) {} }
+        // pula sozinho assim que o botão libera (tenta de novo a cada 1,5s se não sumir)
+        if (Date.now() - ultimoClique > 1500) { ultimoClique = Date.now(); clicar(pronto); }
+      }
+      // o app pediu para pular (botão "Pular anúncio" da tela de carregando)
+      if (ponte && ponte.pedidoPular) {
+        try { const n = ponte.pedidoPular(); if (n !== pedidoVisto) { pedidoVisto = n; if (pronto) clicar(pronto); } } catch (e) {}
+      }
+    }
+    if (ponte && ponte.anuncio) { try { ponte.anuncio(id, agora, !!pronto); } catch (e) {} }
+
+    if (!agora) {
+      if (videoTocando()) {
+        jaTocou = true;
+        // avisa o app que o canal começou: some a tela de carregando
+        if (!conteudoAvisado && !EH_FRAME_ANUNCIO && ponte && ponte.conteudo) { conteudoAvisado = true; try { ponte.conteudo(id); } catch (e) {} }
+      } else {
+        darPlay();
+      }
+    }
+  }
+
+  // Controle remoto: OK aperta o botão de pular quando ele está ativo
+  document.addEventListener('keydown', (e) => {
+    if (!emAnuncio || !(e.key === 'Enter' || e.keyCode === 23 || e.keyCode === 13)) return;
+    const b = document.querySelector('[data-clictv-pular]');
+    if (b) { e.preventDefault(); b.click(); }
+  }, true);
+
+  setInterval(verificar, 700);
+  window.addEventListener('pagehide', () => { if (ponte && ponte.anuncio) try { ponte.anuncio(id, false, false); } catch (e) {} });
+})();

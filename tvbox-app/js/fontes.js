@@ -69,6 +69,7 @@ window.Fontes = (function () {
   // ---- Leitura de JSON de qualquer formato ----
   // Procura, em qualquer nível do JSON, objetos que tenham um link de vídeo.
   // O nome dos objetos "pais" (categoria, série, temporada) é levado junto para organizar.
+  let categoriasPorId = {}; // { 4: "Filmes e Séries" } quando a API manda as categorias numa lista separada
   let baseAtual = ''; // endereço da API que está sendo lida, para completar links relativos
   const ehLink = (v) => typeof v === 'string' && (/^(https?|rtmp|rtsp):\/\//i.test(v.trim())
     || (!!baseAtual && /^(\/\/|\/|\.\.?\/)?[^\s:"'<>]+\.(m3u8?|mp4|ts|mpd|webm|mkv|mov)(\?\S*)?$/i.test(v.trim())));
@@ -86,10 +87,12 @@ window.Fontes = (function () {
   }
 
   // Devolve { url, embed }. Link direto de vídeo tem prioridade sobre a página de embed.
+  // Link de API sem extensão de vídeo e sem cara de transmissão (ex.: https://site/canal) é página de player
+  const pareceTransmissao = (u) => ehMidia(u) || /m3u8|\/hls\/|\/live\/|^(rtmp|rtsp):|:\d+\/[^/]+\/[^/]+\/\d+/i.test(u);
   function linkDe(o) {
     for (const k of [...CAMPOS.url, ...NOMES_LINK_EXTRA]) {
       const v = o[k];
-      if (ehLink(v)) return { url: completar(v), embed: false };
+      if (ehLink(v)) { const u = completar(v); return { url: u, embed: !pareceTransmissao(u) }; }
       if (v && typeof v === 'object' && !Array.isArray(v)) { const d = linkDe(v); if (d.url) return d; }
     }
     for (const k of LISTAS_FONTES) {
@@ -122,7 +125,10 @@ window.Fontes = (function () {
     const nome = texto(no, 'nome');
     if (url) {
       if (no.is_active === false || no.active === false || no.enabled === false) return;
-      const grupo = texto(no, 'grupo') || ctx.grupo || '';
+      let grupo = texto(no, 'grupo') || '';
+      const ids = no.categories || no.category_ids || no.categorias;
+      if (!grupo && Array.isArray(ids)) grupo = ids.map((i) => categoriasPorId[i]).find((n) => n && !/^(todos|all|geral)$/i.test(n)) || '';
+      grupo = grupo || ctx.grupo || '';
       if (ADULTO.test(grupo) || ADULTO.test(nome)) return;
       const temp = parseInt(pegar(no, 'temporada'), 10) || ctx.temporada || 0;
       saida.push({
@@ -135,7 +141,8 @@ window.Fontes = (function () {
         serie: texto(no, 'serie') || ctx.serie || '',
         temporada: temp,
         episodio: parseInt(pegar(no, 'episodio'), 10) || 0,
-        tvgId: texto(no, 'tvgId')
+        // id do canal (texto) serve para ligar ao guia de programação e a outras fontes do mesmo canal
+        tvgId: texto(no, 'tvgId') || (typeof no.id === 'string' && !/^\d+$/.test(no.id) ? no.id : '')
       });
       return;
     }
@@ -164,6 +171,9 @@ window.Fontes = (function () {
   }
 
   function itensDoJson(json) {
+    categoriasPorId = {};
+    const listaCats = json && !Array.isArray(json) && (json.categories || json.categorias);
+    if (Array.isArray(listaCats)) listaCats.forEach((c) => { if (c && c.id !== undefined && c.name) categoriasPorId[c.id] = String(c.name); });
     const saida = [];
     coletar(json, {}, saida, 0);
     return saida.map((i, n) => ({ ...i, nome: i.nome || i.serie || 'Item ' + (n + 1) }));

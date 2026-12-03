@@ -38,13 +38,76 @@ window.App = (function () {
   // MINHAS FONTES — um link para cada seção (lista .m3u ou JSON/API).
   // O usuário cola os links em Ajustes. Para deixar links fixos de fábrica (todos os aparelhos e o APK),
   // preencha aqui. Exemplo gratuito de canais públicos: 'https://iptv-org.github.io/iptv/countries/br.m3u'
-  const FONTES_PADRAO = { tv: 'https://reidosembeds.lat/api/channels', filmes: '', series: '', site: '', epg: '' }; // epg: link do guia XMLTV (.xml / .xml.gz)
+  // Vários links no mesmo campo (separados por espaço): se um cair, o app usa o próximo sozinho.
+  // Filmes/Séries com {id}: catálogo do TMDB tocando pelo link-modelo (ver js/catalogo.js).
+  const FONTES_PADRAO = {
+    tv: 'https://reidosembeds.lat/api/channels https://embedtv.my/api/channels',
+    filmes: 'https://vidsrc.mov/embed/movie/{id}',
+    series: 'https://vidsrc.mov/embed/tv/{id}/{season}/{ep}',
+    site: '',
+    epg: 'https://embedtv.my/api/epg_all' // guia: XMLTV (.xml / .xml.gz) ou JSON de API
+  };
   const NOMES_FONTE = { tv: 'TV ao vivo', filmes: 'Filmes', series: 'Séries', site: 'Site' };
+  const VERSAO_FONTES = 2;
   function fontes() {
     const f = { ...FONTES_PADRAO, ...store.get('fontes', {}) };
     const antiga = store.get('fonteUrl', ''); // lista única da versão anterior
     if (antiga && !store.get('fontes', null)) f.tv = antiga;
+    // Quem já tinha salvo Ajustes antes dos links padrão novos: campos vazios (ou o link antigo) ganham os padrões
+    if (store.get('fontesVersao', 0) < VERSAO_FONTES) {
+      const salvas = store.get('fontes', null);
+      if (salvas) {
+        ['tv', 'filmes', 'series', 'epg'].forEach((k) => {
+          if (!salvas[k] || (k === 'tv' && salvas[k] === 'https://reidosembeds.lat/api/channels')) f[k] = FONTES_PADRAO[k];
+        });
+        store.set('fontes', f);
+      }
+      store.set('fontesVersao', VERSAO_FONTES);
+    }
     return f;
+  }
+  const separarLinks = (v) => String(v || '').split(/[\s,;]+/).map((u) => Fontes.limparLink(u)).filter(Boolean);
+
+  // Chave para achar o mesmo canal em fontes diferentes: id do canal (ou o nome, sem acento/HD)
+  const chaveCanal = (c) => (c.tvgId ? 'id:' + EPG.norm(c.tvgId) : '') || 'nome:' + EPG.norm(c.nome);
+  /* Junta as fontes de TV na ordem: a 1ª que funcionar manda; canais repetidos nas outras viram
+     link reserva (alternativas) e canais que só existem nas outras entram na lista. */
+  function juntarTv(listas) {
+    const saida = [], cats = {}, porChave = {};
+    listas.forEach((d) => (d.aoVivo || []).forEach((cat) => (cat.canais || []).forEach((c) => {
+      const k = chaveCanal(c);
+      const nomeK = 'nome:' + EPG.norm(c.nome);
+      const existente = porChave[k] || porChave[nomeK];
+      if (existente) {
+        if (existente.url !== c.url) (existente.alternativas = existente.alternativas || []).push({ url: c.url, embed: !!c.embed });
+        return;
+      }
+      if (!cats[cat.categoria]) { cats[cat.categoria] = { categoria: cat.categoria, canais: [] }; saida.push(cats[cat.categoria]); }
+      const novo = { ...c };
+      cats[cat.categoria].canais.push(novo);
+      porChave[k] = novo; porChave[nomeK] = novo;
+    })));
+    return { aoVivo: saida, filmes: [], series: [] };
+  }
+
+  /* Lê um campo de Ajustes (um ou vários links) e devolve { dados, total, guia, detalhe } */
+  async function lerCampo(tipo, valor) {
+    const links = separarLinks(valor);
+    if ((tipo === 'filmes' || tipo === 'series') && links.some(Catalogo.ehModelo)) {
+      const modelos = links.filter(Catalogo.ehModelo);
+      const itens = tipo === 'filmes' ? await Catalogo.filmes(modelos) : await Catalogo.series(modelos);
+      return { dados: { aoVivo: [], filmes: tipo === 'filmes' ? itens : [], series: tipo === 'series' ? itens : [] }, total: itens.length, guia: [], detalhe: ' (catálogo TMDB)' };
+    }
+    const res = await Promise.allSettled(links.map((l) => Fontes.ler(l, tipo)));
+    const ok = res.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+    if (!ok.length) throw res[0].reason;
+    const guia = ok.flatMap((r) => r.guia || []);
+    const detalhe = links.length > 1 ? ' · links: ' + res.map((r, i) => (i + 1) + (r.status === 'fulfilled' ? ' ✓' : ' ✕')).join(', ') : '';
+    if (tipo === 'tv') {
+      const dados = juntarTv(ok.map((r) => r.dados));
+      return { dados, total: dados.aoVivo.reduce((n, c) => n + c.canais.length, 0), guia, detalhe };
+    }
+    return { dados: ok.map((r) => r.dados).reduce(juntar, { aoVivo: [], filmes: [], series: [] }), total: ok.reduce((n, r) => n + r.total, 0), guia, detalhe };
   }
   const statusFontes = {}; // tv/filmes/series -> { ok, texto }
   const arquivos = () => store.get('arquivos', []); // [{ nome, tipo, texto }] abertos do aparelho
@@ -105,13 +168,13 @@ window.App = (function () {
     const resultados = await Promise.all(Object.keys(NOMES_FONTE).map(async (tipo) => {
       if (!f[tipo]) { statusFontes[tipo] = null; return null; }
       try {
-        const r = await Fontes.ler(f[tipo], tipo);
+        const r = await lerCampo(tipo, f[tipo]);
         const um = r.total === 1;
         const unidade = tipo === 'tv' ? (um ? 'canal carregado' : 'canais carregados')
           : tipo === 'filmes' ? (um ? 'filme carregado' : 'filmes carregados')
           : tipo === 'site' ? (um ? 'vídeo encontrado no site' : 'vídeos encontrados no site')
           : (um ? 'série carregada' : 'séries carregadas');
-        statusFontes[tipo] = { ok: true, texto: r.total + ' ' + unidade };
+        statusFontes[tipo] = { ok: true, texto: r.total + ' ' + unidade + (r.detalhe || '') };
         if (r.guia && r.guia.length) guiasDasListas.push(...r.guia);
         return r.dados;
       } catch (e) {
@@ -148,9 +211,7 @@ window.App = (function () {
     dados.filmes.forEach((f) => { f.id = 'f:' + f.titulo + '|' + f.url; f.tipo = 'filme'; porId[f.id] = f; });
     dados.series.forEach((s) => {
       s.id = 's:' + s.titulo; s.tipo = 'serie'; porId[s.id] = s;
-      (s.temporadas || []).forEach((t) => (t.episodios || []).forEach((ep) => {
-        ep.id = s.id + ':T' + t.numero + 'E' + ep.numero; ep.serie = s; ep.temporada = t.numero; porId[ep.id] = ep;
-      }));
+      registrarEpisodios(s);
     });
     completarComTmdb();
     carregarGuia();
@@ -159,7 +220,7 @@ window.App = (function () {
   // ---------- Guia de programação (EPG) ----------
   function linksGuia() {
     const f = fontes();
-    const meus = String(f.epg || '').split(/[\s,]+/).map((u) => Fontes.limparLink(u)).filter(Boolean);
+    const meus = separarLinks(f.epg);
     return meus.length ? meus : guiasDasListas; // o link de Ajustes tem prioridade sobre o da lista
   }
   async function carregarGuia(forcar) {
@@ -344,6 +405,8 @@ window.App = (function () {
         <div class="bloco">
           <h2>Minhas fontes</h2>
           <p>Cole o link da sua lista <code>.m3u</code>, da sua API (JSON) ou de uma página de site. O app lê e coloca tudo na seção certa.
+          Pode colocar <b>vários links no mesmo campo</b>, separados por espaço: se um cair, o app usa o próximo sozinho.
+          Em Filmes e Séries, um link com <code>{id}</code> monta o catálogo pelo TMDB (ex.: <code>…/embed/movie/{id}</code> e <code>…/embed/tv/{id}/{season}/{ep}</code>).
           No campo <b>Site</b>, o app abre a página e pega os links diretos de vídeo (.m3u8, .mp4) e de listas .m3u que estiverem nela.
           Deixe em branco o que não for usar.</p>
           ${Object.keys(NOMES_FONTE).map((tipo) => {
@@ -353,7 +416,7 @@ window.App = (function () {
               ${st ? `<span class="fonte-status ${st.ok ? 'ok' : 'erro'}">${st.ok ? '✓ ' : '✕ '}${esc(st.texto)}</span>` : ''}</label>`;
           }).join('')}
           <label class="fonte"><span class="fonte-nome">Guia de programação (EPG)</span>
-            <input class="campo focusable" id="fonte-epg" placeholder="Link do guia XMLTV (.xml ou .xml.gz) — opcional" value="${esc(fontes().epg || '')}" autocomplete="off">
+            <input class="campo focusable" id="fonte-epg" placeholder="Link do guia XMLTV (.xml / .xml.gz) ou JSON — opcional" value="${esc(fontes().epg || '')}" autocomplete="off">
             ${statusGuia ? `<span class="fonte-status ${statusGuia.ok ? 'ok' : 'erro'}" id="status-epg">${statusGuia.ok ? '✓ ' : '✕ '}${esc(statusGuia.texto)}</span>`
               : `<span class="fonte-status" id="status-epg" style="color:var(--texto2)">${guiasDasListas.length ? '' : 'Se a sua lista .m3u já traz o guia (url-tvg), ele é usado sozinho.'}</span>`}</label>
           <div class="botoes">
@@ -393,8 +456,8 @@ window.App = (function () {
           <p>Com a chave do TMDB, o app preenche sozinho capa, fundo, sinopse, ano, gênero e nota dos filmes e séries que você cadastrar.
           O TMDB só fornece informações, não vídeos. A chave é gratuita: crie uma conta em <code>themoviedb.org</code> e vá em Configurações → API.
           Pode colar a "Chave da API" ou o "Token de leitura".</p>
-          <input class="campo focusable" id="campo-tmdb" placeholder="Cole aqui a chave do TMDB" value="${esc(TMDB.chave())}" autocomplete="off">
-          <p id="tmdb-status" style="margin-bottom:0">${TMDB.chave() ? 'Chave salva. Capas e sinopses são buscadas automaticamente.' : 'Nenhuma chave salva.'}</p>
+          <input class="campo focusable" id="campo-tmdb" placeholder="Cole aqui a chave do TMDB" value="${esc(TMDB.chaveSalva())}" autocomplete="off">
+          <p id="tmdb-status" style="margin-bottom:0">${TMDB.chaveSalva() ? 'Chave salva. Capas e sinopses são buscadas automaticamente.' : 'Usando a chave padrão do app: capas, sinopses e o catálogo de filmes e séries já funcionam.'}</p>
           <div class="botoes">
             <button class="btn btn-primario focusable" id="btn-salvar-tmdb">Salvar chave</button>
             <button class="btn btn-sec focusable" id="btn-atualizar-tmdb">Buscar capas de novo</button>
@@ -486,7 +549,7 @@ window.App = (function () {
     const idx = Math.max(0, lista.findIndex((x) => x.id === id));
     Player.abrir({
       aoVivo: true,
-      lista: lista.map((x) => ({ titulo: (x.numero ? x.numero + ' · ' : '') + x.nome, sub: x.categoria, url: x.url, id: x.id, embed: !!x.embed })),
+      lista: lista.map((x) => ({ titulo: (x.numero ? x.numero + ' · ' : '') + x.nome, sub: x.categoria, url: x.url, id: x.id, embed: !!x.embed, alternativas: x.alternativas })),
       indice: idx,
       aoFechar: (item) => {
         if (telaAtual === 'aovivo') { const a = $(`#lv-canais [data-canal="${CSS.escape(item.id)}"]`); if (a) Nav.focar(a); }
@@ -496,9 +559,25 @@ window.App = (function () {
   }
 
   // ---------- Detalhe de filme / série ----------
+  function registrarEpisodios(s) {
+    (s.temporadas || []).forEach((t) => (t.episodios || []).forEach((ep) => {
+      ep.id = s.id + ':T' + t.numero + 'E' + ep.numero; ep.serie = s; ep.temporada = t.numero; porId[ep.id] = ep;
+    }));
+  }
+  let detalheId = null;
   function abrirDetalhe(id, temporadaIni) {
     const item = porId[id];
     if (!item) return;
+    detalheId = id;
+    // Série do catálogo TMDB: busca temporadas e episódios na primeira vez que abre
+    if (item.tmdbSerie && !item.temporadasProntas) {
+      if (!item.buscando) {
+        item.buscando = Catalogo.carregarTemporadas(item)
+          .then((temps) => { item.temporadas = temps; item.temporadasProntas = true; registrarEpisodios(item); })
+          .catch(() => { toast('Não consegui buscar os episódios. Tente de novo.'); })
+          .finally(() => { item.buscando = null; if (telaAtual === 'detalhe' && detalheId === id && item.temporadasProntas) abrirDetalhe(id, temporadaIni); });
+      }
+    }
     if (telaAtual !== 'detalhe') pilha.push({ tela: telaAtual, foco: Nav.atual && Nav.atual.dataset.abrir });
     $$('.tela').forEach((t) => t.classList.remove('ativa'));
     const el = $('#tela-detalhe');
@@ -533,7 +612,7 @@ window.App = (function () {
 
     $('#btn-fav', el).onclick = (e) => { favoritos.alternar(item.id); e.currentTarget.textContent = fav(); };
     if (!ehSerie) {
-      const tocar = () => Player.abrir({ lista: [{ titulo: item.titulo, sub: meta.join(' · '), url: item.url, id: item.id, embed: !!item.embed }], aoFechar: () => abrirDetalhe(item.id) });
+      const tocar = () => Player.abrir({ lista: [{ titulo: item.titulo, sub: meta.join(' · '), url: item.url, id: item.id, embed: !!item.embed, alternativas: item.alternativas }], aoFechar: () => abrirDetalhe(item.id) });
       $('#btn-assistir', el).onclick = tocar;
       const bi = $('#btn-inicio', el);
       if (bi) bi.onclick = () => { progresso.set(item.id, 0, 1); tocar(); };
@@ -543,6 +622,13 @@ window.App = (function () {
     const mostrarTemp = (i, focarEp) => {
       const t = item.temporadas[i];
       if (!t) return;
+      if (t.tmdb && !t.nomes) {
+        t.nomes = Catalogo.nomesEpisodios(item, t).then((nomes) => {
+          t.episodios.forEach((ep) => { if (nomes[ep.numero]) ep.titulo = nomes[ep.numero]; });
+          const ativo = $('#temps .chip.ativo', el);
+          if (telaAtual === 'detalhe' && detalheId === item.id && ativo && +ativo.dataset.temp === i) mostrarTemp(i, false);
+        }).catch(() => {});
+      }
       $$('[data-temp]', el).forEach((b) => b.classList.toggle('ativo', +b.dataset.temp === i));
       $('#eps', el).innerHTML = (t.episodios || []).map((ep, j) => `<button class="episodio focusable" data-ep="${j}">
         <span class="n">E${esc(ep.numero)}</span><span>${esc(ep.titulo)}</span>
@@ -550,14 +636,17 @@ window.App = (function () {
         || '<div class="vazio">Nenhum episódio nesta temporada.</div>';
       $('#eps', el).onclick = (e) => {
         const b = e.target.closest('[data-ep]'); if (!b) return;
-        const lista = t.episodios.map((ep) => ({ titulo: item.titulo, sub: `T${t.numero} · E${ep.numero} — ${ep.titulo}`, url: ep.url, id: ep.id, embed: !!ep.embed }));
+        const lista = t.episodios.map((ep) => ({ titulo: item.titulo, sub: `T${t.numero} · E${ep.numero} — ${ep.titulo}`, url: ep.url, id: ep.id, embed: !!ep.embed, alternativas: ep.alternativas }));
         Player.abrir({ lista, indice: +b.dataset.ep, aoFechar: () => abrirDetalhe(item.id, i) });
       };
       if (focarEp) setTimeout(() => Nav.primeiro('#eps .focusable'), 30);
     };
     $('#temps', el).addEventListener('click', (e) => { const b = e.target.closest('[data-temp]'); if (b) mostrarTemp(+b.dataset.temp, true); });
     mostrarTemp(temporadaIni || 0, true);
-    if (!(item.temporadas || []).length) setTimeout(() => Nav.focar($('#btn-fav', el)), 30);
+    if (!(item.temporadas || []).length) {
+      if (item.buscando) $('#eps', el).innerHTML = '<div class="vazio">Carregando temporadas…</div>';
+      setTimeout(() => Nav.focar($('#btn-fav', el)), 30);
+    }
   }
 
   function restaurarFoco() { if (Nav.atual && Nav.atual.isConnected) Nav.focar(Nav.atual); }
@@ -629,9 +718,10 @@ window.App = (function () {
     const recarregar = async (msg) => { toast('Carregando…'); await carregarDados(); toast(msg); mostrar('config'); };
     $('#btn-salvar-fontes').onclick = () => {
       const f = {};
-      Object.keys(NOMES_FONTE).forEach((tipo) => { f[tipo] = Fontes.limparLink($('#fonte-' + tipo).value); });
-      f.epg = Fontes.limparLink($('#fonte-epg').value);
+      Object.keys(NOMES_FONTE).forEach((tipo) => { f[tipo] = separarLinks($('#fonte-' + tipo).value).join(' '); });
+      f.epg = separarLinks($('#fonte-epg').value).join(' ');
       if (f.epg !== fontes().epg) EPG.limparCache();
+      Catalogo.limparCache();
       store.set('fontes', f); store.set('fonteUrl', '');
       recarregar('Fontes carregadas');
     };

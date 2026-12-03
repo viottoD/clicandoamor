@@ -98,6 +98,25 @@ window.Player = (function () {
     return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0');
   }
 
+  // ---------- Links reserva: se o canal cair, troca sozinho para o próximo link ----------
+  function voltarAoPrimeiroLink(item) {
+    if (item && item.original) { item.url = item.original.url; item.embed = item.original.embed; item.tentativa = 0; }
+  }
+  function proximoLink() {
+    const item = lista[indice];
+    if (!item || !item.alternativas || !item.alternativas.length) return false;
+    item.tentativa = item.tentativa || 0;
+    if (item.tentativa >= item.alternativas.length) return false;
+    if (!item.original) item.original = { url: item.url, embed: item.embed };
+    const alt = item.alternativas[item.tentativa++];
+    item.url = alt.url; item.embed = alt.embed;
+    App.toast('Link fora do ar. Trocando para outro servidor (' + (item.tentativa + 1) + '/' + (item.alternativas.length + 1) + ')…');
+    tocarAtual();
+    return true;
+  }
+  // Chamado pelo APK quando a página do player embed não começou a tocar a tempo
+  function embedSemVideo() { if (modoEmbed) proximoLink(); }
+
   function tocarAtual() {
     const item = lista[indice];
     $('pi-titulo').textContent = item.titulo;
@@ -144,9 +163,12 @@ window.Player = (function () {
     $('player-yt').classList.add('oculto');
     video.classList.remove('oculto');
   }
+  // APK: o embed abre numa tela de navegador dentro do app (toca como no Chrome, sem sair do ClicTV)
+  const embedNativo = () => !!(window.AndroidApp && window.AndroidApp.abrirEmbed);
   function sairDoEmbed() {
     if (!modoEmbed) return;
     modoEmbed = false;
+    if (embedNativo()) window.AndroidApp.fecharEmbed();
     $('player').classList.remove('modo-embed');
     const box = $('player-embed');
     box.classList.add('oculto');
@@ -162,21 +184,30 @@ window.Player = (function () {
     const box = $('player-embed');
     box.classList.remove('oculto');
     box.innerHTML = '';
+    mostrarMsg('');
+    if (embedNativo()) { carregando(false); window.AndroidApp.abrirEmbed(item.url.trim()); return; }
     carregando(true);
     const frame = document.createElement('iframe');
     frame.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
     frame.setAttribute('allowfullscreen', 'true');
     frame.referrerPolicy = 'origin';
     frame.src = item.url.trim();
-    frame.addEventListener('load', () => carregando(false));
+    frame.addEventListener('load', () => { carregando(false); focarEmbed(); });
     box.appendChild(frame);
     mostrarMsg('');
+  }
+  // Passa o controle remoto/teclado para o player embutido (OK, setas, play/pausa vão direto para ele)
+  function focarEmbed() {
+    const f = $('player-embed').querySelector('iframe');
+    if (!f) return;
+    try { f.focus(); if (f.contentWindow) f.contentWindow.focus(); } catch (e) { /* outro domínio: o foco no iframe já basta */ }
   }
   function tocarYoutube(item) {
     if (hls) { hls.destroy(); hls = null; }
     video.pause(); video.removeAttribute('src'); video.load();
     carregando(false);
     const url = item.url.trim();
+    if (YouTube.abrirNoApp() && embedNativo()) { tocarEmbed(item); return; } // abre o YouTube no navegador do player, sem sair do app
     if (YouTube.abrirNoApp()) {
       // APK: abre no app oficial do YouTube; ao voltar, o usuário cai na lista do ClicTV
       if (window.AndroidApp.abrirYoutube(url)) { App.toast('Abrindo no YouTube…'); setTimeout(fechar, 0); }
@@ -203,7 +234,18 @@ window.Player = (function () {
 
   video.addEventListener('playing', () => { carregando(false); mostrarMsg(''); });
   video.addEventListener('waiting', () => carregando(true));
-  video.addEventListener('falhou', (e) => { carregando(false); mostrarMsg(MOTIVOS[e.detail] || MOTIVOS.rede); });
+  video.addEventListener('falhou', (e) => {
+    carregando(false);
+    if (proximoLink()) return; // canal caiu: tenta o link reserva
+    const it = lista[indice];
+    // APK: se o vídeo não tocou direto, tenta sozinho pelo navegador dentro do player
+    if (embedNativo() && it && linkValido(it.url) && !modoEmbed && !$('player').classList.contains('oculto')) {
+      App.toast('Tentando pelo navegador do player…');
+      tocarEmbed(it);
+      return;
+    }
+    mostrarMsg(MOTIVOS[e.detail] || MOTIVOS.rede);
+  });
   video.addEventListener('timeupdate', () => {
     if (aoVivo || !video.duration) return;
     $('pi-progresso').style.width = (video.currentTime / video.duration * 100) + '%';
@@ -219,7 +261,8 @@ window.Player = (function () {
 
   function abrir(opts) {
     pararPreview();
-    lista = opts.lista; indice = opts.indice || 0; aoVivo = !!opts.aoVivo; aoFechar = opts.aoFechar || null;
+    lista = opts.lista; indice = opts.indice || 0;
+    lista.forEach(voltarAoPrimeiroLink); aoVivo = !!opts.aoVivo; aoFechar = opts.aoFechar || null;
     $('player').classList.remove('oculto');
     destravar(); $('player').classList.remove('mouse'); $('player-toque').classList.remove('visivel');
     if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(true); // celular: deita a tela
@@ -248,6 +291,7 @@ window.Player = (function () {
     if (lista.length < 2) return;
     salvarProgresso();
     indice = (indice + delta + lista.length) % lista.length;
+    voltarAoPrimeiroLink(lista[indice]);
     tocarAtual();
   }
 
@@ -256,11 +300,13 @@ window.Player = (function () {
     if (ehVoltar) { fechar(); return true; }
     mostrarInfo();
     if (modoEmbed) {
+      // Só troca de canal; o resto (OK, setas, espaço) segue para o player embutido
       switch (e.key) {
-        case 'ArrowUp': case 'ChannelUp': trocar(-1); return true;
-        case 'ArrowDown': case 'ChannelDown': trocar(1); return true;
+        case 'ChannelUp': trocar(-1); return true;
+        case 'ChannelDown': trocar(1); return true;
       }
-      return true;
+      focarEmbed();
+      return 'passar';
     }
     if (modoYt) {
       const yt = YouTube.controle;
@@ -320,6 +366,7 @@ window.Player = (function () {
     ['pt-atual', 'pt-barra', 'pt-total'].forEach((id) => $(id).classList.toggle('oculto', aoVivo));
     $('pt-aovivo').classList.toggle('oculto', !aoVivo);
     $('pt-externo').classList.toggle('oculto', !(window.AndroidApp && window.AndroidApp.abrirExterno));
+    $('pt-navegador').classList.toggle('oculto', !!window.AndroidApp && !window.AndroidApp.abrirEmbed); // APK antigo não tem
     $('pt-barra').value = 0; $('pt-atual').textContent = '0:00'; $('pt-total').textContent = '';
   }
   function iconePlay() {
@@ -357,6 +404,18 @@ window.Player = (function () {
     mostrarMsg(INSTRUCOES_ESPELHAR);
   }
 
+  // Abre o link atual num navegador. No APK é o navegador DENTRO do player (não sai do app);
+  // no PC/navegador abre em uma aba nova.
+  function abrirNoNavegador() {
+    const it = lista[indice];
+    if (!it || !linkValido(it.url)) { App.toast('Este item não tem link'); return; }
+    const url = it.url.trim();
+    if (embedNativo()) { sairDoYoutube(); tocarEmbed(it); return; }
+    const janela = window.open(url, '_blank', 'noopener');
+    if (janela === null && !window.AndroidApp) location.href = url; // bloqueador de pop-up: abre na mesma aba
+    else { video.pause(); }
+  }
+
   const acoesToque = {
     'pt-voltar': () => fechar(),
     'pt-espelhar': espelhar,
@@ -365,6 +424,7 @@ window.Player = (function () {
       const ok = YouTube.ehLink(it.url) && window.AndroidApp.abrirYoutube ? window.AndroidApp.abrirYoutube(it.url) : window.AndroidApp.abrirExterno(it.url);
       if (!ok) App.toast('Nenhum app de vídeo encontrado');
     },
+    'pt-navegador': abrirNoNavegador,
     'pt-play': () => { if (video.paused) video.play(); else video.pause(); },
     'pt-menos': () => { video.currentTime = Math.max(0, video.currentTime - 10); },
     'pt-mais': () => { video.currentTime += 10; },
@@ -438,5 +498,5 @@ window.Player = (function () {
     if (previewEl) { previewEl.pause(); previewEl.removeAttribute('src'); previewEl.load(); previewEl.remove(); previewEl = null; }
   }
 
-  return { espelhar, abrir, fechar, preview, pararPreview, linkValido, get aberto() { return !$('player').classList.contains('oculto'); } };
+  return { espelhar, abrirNoNavegador, embedSemVideo, trocarCanal: trocar, abrir, fechar, preview, pararPreview, linkValido, get aberto() { return !$('player').classList.contains('oculto'); } };
 })();
