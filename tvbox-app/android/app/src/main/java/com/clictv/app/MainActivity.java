@@ -240,6 +240,20 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Abre o link no navegador padrão do aparelho. Sem tela de escolha: o Android usa o app padrão. */
+        @JavascriptInterface
+        public boolean abrirNavegador(String url) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addCategory(Intent.CATEGORY_BROWSABLE);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
         /** Abre o vídeo em outro app (VLC, Web Video Caster, MX Player...), que pode transmitir para a TV. */
         @JavascriptInterface
         public boolean abrirExterno(String url) {
