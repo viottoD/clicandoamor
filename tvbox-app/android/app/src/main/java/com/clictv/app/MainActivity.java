@@ -34,8 +34,6 @@ import android.widget.Button;
 import android.view.Gravity;
 import android.graphics.Color;
 import android.content.res.ColorStateList;
-import android.text.SpannableString;
-import android.text.style.ForegroundColorSpan;
 import android.webkit.JsResult;
 import android.webkit.JsPromptResult;
 import android.view.View;
@@ -68,6 +66,8 @@ public class MainActivity extends Activity {
     private String scriptAnuncios;                                        // js/anuncios.js
     private final java.util.HashMap<String, Long> anuncios = new java.util.HashMap<>(); // partes da página com anúncio passando
     private boolean somCortado;
+    private boolean esperandoConteudo;   // tela de carregando desde que o canal abre, até o vídeo começar
+    private long abriuEm, anuncioAcabouEm;
     private final java.util.HashSet<String> pularPronto = new java.util.HashSet<>(); // partes com botão Pular ativo
     private volatile int pedidosPular;            // vezes que o usuário apertou "Pular anúncio" na tela de carregando
     private View telaCarregando;         // arte "Carregando a tela" por cima do anúncio
@@ -268,6 +268,9 @@ public class MainActivity extends Activity {
         atualizarSom();
         embed.removeCallbacks(vigiaAnuncios);
         embed.postDelayed(vigiaAnuncios, 1000);
+        esperandoConteudo = true;            // já começa com a tela de carregando
+        abriuEm = SystemClock.uptimeMillis();
+        mostrarCarregando(true);
         embedCarregou = false;
         hostEmbed = null;
         embed.setVisibility(View.VISIBLE);
@@ -308,6 +311,16 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** O vídeo do canal (não o anúncio) começou a tocar: tira a tela de carregando. */
+        @JavascriptInterface
+        public void conteudo(final String id) {
+            runOnUiThread(() -> {
+                if (!esperandoConteudo) return;
+                esperandoConteudo = false;
+                atualizarSom();
+            });
+        }
+
         /** Os scripts da página olham este número; quando muda, apertam o botão de pular. */
         @JavascriptInterface
         public int pedidoPular() { return pedidosPular; }
@@ -321,14 +334,19 @@ public class MainActivity extends Activity {
             while (it.hasNext()) if (agora - it.next() > 3000) it.remove();
             pularPronto.retainAll(anuncios.keySet());
             atualizarSom();
-            if (embedAberto()) embed.postDelayed(this, 1000);
+            if (embedAberto()) embed.postDelayed(this, 500);
         }
     };
 
     /** Corta o som do aparelho enquanto houver anúncio passando no player embed; devolve quando acaba. */
     private void atualizarSom() {
         boolean cortar = embedAberto() && !anuncios.isEmpty();
-        mostrarCarregando(cortar);
+        long agora = SystemClock.uptimeMillis();
+        if (cortar) anuncioAcabouEm = agora;
+        // sem sinal do vídeo em 25s (site diferente ou play manual): libera a tela para o usuário mexer
+        if (esperandoConteudo && agora - abriuEm > 25000) esperandoConteudo = false;
+        // fica no carregando: antes do vídeo começar, durante o anúncio e um instante depois (evita piscar)
+        mostrarCarregando(embedAberto() && (esperandoConteudo || cortar || agora - anuncioAcabouEm < 1200));
         if (cortar == somCortado) return;
         somCortado = cortar;
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -365,8 +383,10 @@ public class MainActivity extends Activity {
             raiz.addView(telaCarregando, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         if (sim) {
-            telaCarregando.bringToFront();
-            telaCarregando.setVisibility(View.VISIBLE);
+            if (telaCarregando.getVisibility() != View.VISIBLE || raiz.getChildAt(raiz.getChildCount() - 1) != telaCarregando) {
+                telaCarregando.bringToFront();
+                telaCarregando.setVisibility(View.VISIBLE);
+            }
             boolean pronto = !pularPronto.isEmpty();
             if (!pronto) prontoDesde = 0;
             else if (prontoDesde == 0) prontoDesde = SystemClock.uptimeMillis();
@@ -377,7 +397,7 @@ public class MainActivity extends Activity {
             } else if (!mostrar) {
                 botaoPular.setVisibility(View.GONE);
             }
-        } else {
+        } else if (telaCarregando.getVisibility() == View.VISIBLE) {
             telaCarregando.setVisibility(View.GONE);
             botaoPular.setVisibility(View.GONE);
             prontoDesde = 0;
@@ -390,59 +410,69 @@ public class MainActivity extends Activity {
         int vermelho = Color.parseColor("#E50914");
         FrameLayout tela = new FrameLayout(this);
         tela.setBackgroundColor(Color.parseColor("#0B0B0F"));
-        tela.setClickable(true); // o toque não passa para o anúncio por baixo
+        tela.setClickable(true);          // o toque não passa para o anúncio por baixo
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) tela.setElevation(1000f * dp); // sempre por cima do vídeo
 
         LinearLayout meio = new LinearLayout(this);
         meio.setOrientation(LinearLayout.VERTICAL);
-        meio.setGravity(Gravity.CENTER_HORIZONTAL);
+        meio.setGravity(Gravity.CENTER);
+        int lado = (int) (24 * dp);
+        meio.setPadding(lado, lado, lado, lado);
 
-        TextView logo = new TextView(this);
-        SpannableString nome = new SpannableString("ClicTV");
-        nome.setSpan(new ForegroundColorSpan(vermelho), 4, 6, 0);
-        logo.setText(nome);
-        logo.setTextColor(Color.WHITE);
-        logo.setTextSize(40);
-        logo.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        meio.addView(logo);
+        // Logo "Clic" + "TV" (TV em vermelho), em uma linha só
+        LinearLayout logo = new LinearLayout(this);
+        logo.setOrientation(LinearLayout.HORIZONTAL);
+        logo.setGravity(Gravity.CENTER);
+        logo.addView(textoFixo("Clic", Color.WHITE, 36, true));
+        logo.addView(textoFixo("TV", vermelho, 36, true));
+        meio.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        ProgressBar roda = new ProgressBar(this);
+        ProgressBar roda = new ProgressBar(this, null, android.R.attr.progressBarStyleLarge);
         roda.setIndeterminate(true);
-        roda.setIndeterminateTintList(ColorStateList.valueOf(vermelho));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (48 * dp), (int) (48 * dp));
-        lp.topMargin = (int) (24 * dp);
-        lp.bottomMargin = (int) (20 * dp);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) roda.setIndeterminateTintList(ColorStateList.valueOf(vermelho));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (52 * dp), (int) (52 * dp));
+        lp.topMargin = (int) (22 * dp);
+        lp.bottomMargin = (int) (22 * dp);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
         meio.addView(roda, lp);
 
-        TextView texto = new TextView(this);
-        texto.setText("Carregando a tela…");
-        texto.setTextColor(Color.WHITE);
-        texto.setTextSize(22);
-        texto.setGravity(Gravity.CENTER);
-        meio.addView(texto);
-
-        TextView sub = new TextView(this);
-        sub.setText("Preparando o canal, só um instante");
-        sub.setTextColor(Color.parseColor("#9A9AA5"));
-        sub.setTextSize(15);
-        sub.setGravity(Gravity.CENTER);
+        // textos com acentos em código (á = á, … = …) para nunca aparecerem quebrados
+        meio.addView(textoFixo("Carregando a tela\u2026", Color.WHITE, 20, true),
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView sub = textoFixo("Preparando o canal, s\u00f3 um instante", Color.parseColor("#9A9AA5"), 14, false);
         sub.setPadding(0, (int) (6 * dp), 0, 0);
-        meio.addView(sub);
+        meio.addView(sub, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         botaoPular = new Button(this);
-        botaoPular.setText("Pular anúncio  ▶");
+        botaoPular.setText("Pular an\u00fancio");
         botaoPular.setAllCaps(false);
         botaoPular.setTextColor(Color.WHITE);
-        botaoPular.setTextSize(17);
-        botaoPular.setBackgroundTintList(ColorStateList.valueOf(vermelho));
+        botaoPular.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) botaoPular.setBackgroundTintList(ColorStateList.valueOf(vermelho));
+        botaoPular.setPadding((int) (28 * dp), (int) (10 * dp), (int) (28 * dp), (int) (10 * dp));
         botaoPular.setVisibility(View.GONE);
         botaoPular.setFocusable(true);
         botaoPular.setOnClickListener(v -> pedidosPular++);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = (int) (28 * dp);
+        bp.topMargin = (int) (26 * dp);
+        bp.gravity = Gravity.CENTER_HORIZONTAL;
         meio.addView(botaoPular, bp);
 
-        tela.addView(meio, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        tela.addView(meio, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         return tela;
+    }
+
+    private TextView textoFixo(String texto, int cor, int tamanhoSp, boolean negrito) {
+        TextView t = new TextView(this);
+        t.setText(texto);
+        t.setTextColor(cor);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, tamanhoSp);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setIncludeFontPadding(false);
+        if (negrito) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return t;
     }
 
     private String lerAsset(String caminho) {
@@ -553,7 +583,7 @@ public class MainActivity extends Activity {
                 if (arquivo.exists()) arquivo.delete();
                 DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
                 DownloadManager.Request pedido = new DownloadManager.Request(Uri.parse(url));
-                pedido.setTitle("ClicTV - atualização");
+                pedido.setTitle("ClicTV - atualiza\u00e7\u00e3o");
                 pedido.setMimeType("application/vnd.android.package-archive");
                 pedido.setDestinationUri(Uri.fromFile(arquivo));
                 pedido.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
@@ -636,7 +666,7 @@ public class MainActivity extends Activity {
             try {
                 Intent i = new Intent(Intent.ACTION_VIEW);
                 i.setDataAndType(Uri.parse(url), "video/*");
-                Intent escolha = Intent.createChooser(i, "Abrir vídeo com");
+                Intent escolha = Intent.createChooser(i, "Abrir v\u00eddeo com");
                 escolha.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(escolha);
                 return true;

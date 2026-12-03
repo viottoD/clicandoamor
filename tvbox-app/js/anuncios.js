@@ -154,6 +154,35 @@
     });
   }
 
+  // ---------- play automático ----------
+  // Nos primeiros 40s da página: dá play no vídeo parado e aperta o botão grande de play do player.
+  // Depois que o vídeo tocou uma vez, para de insistir (para não brigar com quem pausar de propósito).
+  const BOTOES_PLAY = ['.jw-display-icon-display', '.jw-icon-display', '.vjs-big-play-button', '.plyr__control--overlaid',
+    '.fp-play', '.fp-ui', '.play-wrapper', '.player-poster', '.media-control-button[data-play]', '.ytp-large-play-button',
+    '.fluid_initial_play', '.mejs__overlay-play', '.dplayer-mobile-play', '.big-play', '.play-button', '.btn-play', '#play',
+    '[aria-label="Play" i]', '[aria-label="Reproduzir" i]', '[title="Play" i]'];
+  const inicio = Date.now();
+  let jaTocou = false, ultimoPlay = 0, conteudoAvisado = false;
+  function darPlay() {
+    if (jaTocou || EH_FRAME_ANUNCIO || Date.now() - inicio > 40000 || Date.now() - ultimoPlay < 1500) return;
+    ultimoPlay = Date.now();
+    const videos = [...document.querySelectorAll('video')];
+    let tentou = false;
+    videos.forEach((v) => {
+      if (v.paused && !v.ended && (v.currentSrc || v.src || v.querySelector('source'))) {
+        tentou = true;
+        const p = v.play();
+        if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); }); // aparelho exige sem som: toca mudo
+      }
+    });
+    if (tentou && videos.some((v) => !v.paused)) return;
+    for (const sel of BOTOES_PLAY) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch (e) { continue; }
+      if (el && visivel(el)) { clicar(el); return; }
+    }
+  }
+
   let emAnuncio = false, ultimoSinal = 0, botaoFocado = null, ultimoClique = 0, pedidoVisto = 0;
   function verificar() {
     if (!document.body) return;
@@ -192,6 +221,16 @@
       }
     }
     if (ponte && ponte.anuncio) { try { ponte.anuncio(id, agora, !!pronto); } catch (e) {} }
+
+    if (!agora) {
+      if (videoTocando()) {
+        jaTocou = true;
+        // avisa o app que o canal começou: some a tela de carregando
+        if (!conteudoAvisado && !EH_FRAME_ANUNCIO && ponte && ponte.conteudo) { conteudoAvisado = true; try { ponte.conteudo(id); } catch (e) {} }
+      } else {
+        darPlay();
+      }
+    }
   }
 
   // Controle remoto: OK aperta o botão de pular quando ele está ativo
