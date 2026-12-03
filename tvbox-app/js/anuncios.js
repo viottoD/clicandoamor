@@ -105,14 +105,65 @@
     if (!sim) { mutadosPorNos.forEach((v) => { v.muted = false; }); mutadosPorNos.clear(); }
   }
 
-  let emAnuncio = false, ultimoSinal = 0, botaoFocado = null;
+  // Clique "de verdade" (alguns players só aceitam a sequência completa de eventos)
+  function clicar(el) {
+    try {
+      const r = el.getBoundingClientRect();
+      const o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach((t) => el.dispatchEvent(new (t.startsWith('pointer') && window.PointerEvent ? PointerEvent : MouseEvent)(t, o)));
+      el.click();
+    } catch (e) { /* elemento sumiu */ }
+  }
+
+  // Anúncio sem botão (ou antes dele liberar): acelera até o fim. Só em vídeo curto e com duração
+  // conhecida, para nunca mexer em canal ao vivo (que não tem fim).
+  function acelerar() {
+    document.querySelectorAll('video').forEach((v) => {
+      if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 180) return;
+      try { v.muted = true; v.playbackRate = 16; } catch (e) { /* player não deixa */ }
+    });
+  }
+  function voltarVelocidade() {
+    document.querySelectorAll('video').forEach((v) => { if (v.playbackRate > 1) try { v.playbackRate = 1; } catch (e) {} });
+  }
+
+  // ---------- pop-ups dentro da página (janelas por cima do player) ----------
+  const TEXTO_FECHAR = /^\s*(×|✕|✖|x|fechar|close|continuar|continue|ok|entendi|aceitar|accept|assistir|watch|pular|skip)\s*$/i;
+  function ehPlayer(el, area) {
+    if (el.querySelector('video')) return true;
+    return [...el.querySelectorAll('iframe')].some((f) => { const q = f.getBoundingClientRect(); return q.width * q.height > area * 0.35; });
+  }
+  function fecharPopups() {
+    const area = innerWidth * innerHeight;
+    // só depois que o player existe, para não esconder a página antes de ele montar
+    if (!ehPlayer(document.body, area)) return;
+    const candidatos = new Set(document.body.children);
+    document.querySelectorAll('body *').forEach((el) => { if (candidatos.size < 400 && el.style && /fixed/i.test(el.style.position)) candidatos.add(el); });
+    candidatos.forEach((el) => {
+      if (el.hasAttribute('data-clictv-fechado') || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return;
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && cs.position !== 'absolute') return;
+      if ((parseInt(cs.zIndex, 10) || 0) < 10 || !visivel(el)) return;
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height < area * 0.2 || ehPlayer(el, area)) return;
+      const botao = [...el.querySelectorAll('button, a, span, div, i, [aria-label]')].find((b) => b.children.length <= 1 && visivel(b) &&
+        (TEXTO_FECHAR.test(b.textContent || '') || /close|fechar|dismiss/i.test((b.getAttribute('aria-label') || '') + ' ' + classe(b))));
+      if (botao) clicar(botao); // pop-up de anúncio que abrir é descartado pelo app
+      el.setAttribute('data-clictv-fechado', '');
+      el.style.setProperty('display', 'none', 'important');
+    });
+  }
+
+  let emAnuncio = false, ultimoSinal = 0, botaoFocado = null, ultimoClique = 0, pedidoVisto = 0;
   function verificar() {
     if (!document.body) return;
     // Enquanto a tela está preta, os elementos ficam invisíveis; tira o estilo um instante para medir
     if (estilo) estilo.disabled = true;
     const botoes = botoesPular();
-    const anuncio = temMarca() || botoes.length > 0 || temTextoAnuncio() || (EH_FRAME_ANUNCIO && videoTocando());
+    const forte = temMarca() || botoes.length > 0 || (EH_FRAME_ANUNCIO && videoTocando());
+    const anuncio = forte || temTextoAnuncio();
     if (estilo) estilo.disabled = false;
+    try { fecharPopups(); } catch (e) { /* página diferente do esperado */ }
 
     if (anuncio) ultimoSinal = Date.now();
     const agora = anuncio || (emAnuncio && Date.now() - ultimoSinal < 1500); // evita piscar entre dois anúncios
@@ -120,19 +171,27 @@
     if (agora !== emAnuncio) {
       emAnuncio = agora;
       telaPreta(agora);
-      if (!agora) { semSom(false); botaoFocado = null; }
+      if (!agora) { semSom(false); voltarVelocidade(); botaoFocado = null; }
     }
+    let pronto = null;
     if (agora) {
+      if (forte) acelerar();
       semSom(true);
       // marca só o botão de pular que já está ativo
       document.querySelectorAll('[data-clictv-pular]').forEach((el) => el.removeAttribute('data-clictv-pular'));
-      const pronto = botoes.find(ativo);
+      pronto = botoes.find(ativo) || null;
       if (pronto) {
         pronto.setAttribute('data-clictv-pular', '');
         if (botaoFocado !== pronto) { botaoFocado = pronto; try { if (pronto.tabIndex < 0) pronto.tabIndex = 0; pronto.focus(); } catch (e) {} }
+        // pula sozinho assim que o botão libera (tenta de novo a cada 1,5s se não sumir)
+        if (Date.now() - ultimoClique > 1500) { ultimoClique = Date.now(); clicar(pronto); }
+      }
+      // o app pediu para pular (botão "Pular anúncio" da tela de carregando)
+      if (ponte && ponte.pedidoPular) {
+        try { const n = ponte.pedidoPular(); if (n !== pedidoVisto) { pedidoVisto = n; if (pronto) clicar(pronto); } } catch (e) {}
       }
     }
-    if (ponte && ponte.anuncio) { try { ponte.anuncio(id, agora); } catch (e) {} }
+    if (ponte && ponte.anuncio) { try { ponte.anuncio(id, agora, !!pronto); } catch (e) {} }
   }
 
   // Controle remoto: OK aperta o botão de pular quando ele está ativo
@@ -143,5 +202,5 @@
   }, true);
 
   setInterval(verificar, 700);
-  window.addEventListener('pagehide', () => { if (ponte && ponte.anuncio) try { ponte.anuncio(id, false); } catch (e) {} });
+  window.addEventListener('pagehide', () => { if (ponte && ponte.anuncio) try { ponte.anuncio(id, false, false); } catch (e) {} });
 })();

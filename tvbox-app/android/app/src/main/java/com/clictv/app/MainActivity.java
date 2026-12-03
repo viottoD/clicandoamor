@@ -27,6 +27,17 @@ import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Button;
+import android.view.Gravity;
+import android.graphics.Color;
+import android.content.res.ColorStateList;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import android.webkit.JsResult;
+import android.webkit.JsPromptResult;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -57,6 +68,11 @@ public class MainActivity extends Activity {
     private String scriptAnuncios;                                        // js/anuncios.js
     private final java.util.HashMap<String, Long> anuncios = new java.util.HashMap<>(); // partes da página com anúncio passando
     private boolean somCortado;
+    private final java.util.HashSet<String> pularPronto = new java.util.HashSet<>(); // partes com botão Pular ativo
+    private volatile int pedidosPular;            // vezes que o usuário apertou "Pular anúncio" na tela de carregando
+    private View telaCarregando;         // arte "Carregando a tela" por cima do anúncio
+    private Button botaoPular;
+    private long prontoDesde;
     private boolean ehTv;
     private ValueCallback<Uri[]> arquivoEscolhido;
     private static final int PEDIDO_ARQUIVO = 7;
@@ -221,6 +237,15 @@ public class MainActivity extends Activity {
                 public boolean onCreateWindow(WebView v, boolean dialogo, boolean gesto, Message msg) {
                     return descartarPopup(msg);
                 }
+                // Caixas de aviso do site (alert/confirm/prompt): fecha sozinho, sem mostrar
+                @Override
+                public boolean onJsAlert(WebView v, String url, String msg, JsResult r) { r.confirm(); return true; }
+                @Override
+                public boolean onJsConfirm(WebView v, String url, String msg, JsResult r) { r.confirm(); return true; }
+                @Override
+                public boolean onJsPrompt(WebView v, String url, String msg, String padrao, JsPromptResult r) { r.cancel(); return true; }
+                @Override
+                public boolean onJsBeforeUnload(WebView v, String url, String msg, JsResult r) { r.confirm(); return true; }
                 @Override
                 public void onShowCustomView(View v, CustomViewCallback cb) {
                     sairTelaCheia();
@@ -273,14 +298,19 @@ public class MainActivity extends Activity {
     /** Recebe dos scripts da página: anúncio passando (true) ou acabou (false). */
     private class PonteAnuncio {
         @JavascriptInterface
-        public void anuncio(final String id, final boolean ativo) {
+        public void anuncio(final String id, final boolean ativo, final boolean pronto) {
             runOnUiThread(() -> {
                 if (id == null) return;
                 if (ativo) anuncios.put(id, SystemClock.uptimeMillis());
                 else anuncios.remove(id);
+                if (ativo && pronto) pularPronto.add(id); else pularPronto.remove(id);
                 atualizarSom();
             });
         }
+
+        /** Os scripts da página olham este número; quando muda, apertam o botão de pular. */
+        @JavascriptInterface
+        public int pedidoPular() { return pedidosPular; }
     }
 
     // Parte da página que sumiu sem avisar (iframe removido): esquece depois de 3s sem sinal
@@ -289,6 +319,7 @@ public class MainActivity extends Activity {
             long agora = SystemClock.uptimeMillis();
             java.util.Iterator<Long> it = anuncios.values().iterator();
             while (it.hasNext()) if (agora - it.next() > 3000) it.remove();
+            pularPronto.retainAll(anuncios.keySet());
             atualizarSom();
             if (embedAberto()) embed.postDelayed(this, 1000);
         }
@@ -297,6 +328,7 @@ public class MainActivity extends Activity {
     /** Corta o som do aparelho enquanto houver anúncio passando no player embed; devolve quando acaba. */
     private void atualizarSom() {
         boolean cortar = embedAberto() && !anuncios.isEmpty();
+        mostrarCarregando(cortar);
         if (cortar == somCortado) return;
         somCortado = cortar;
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -313,6 +345,8 @@ public class MainActivity extends Activity {
     /** Devolve o som (app foi para segundo plano ou fechou com anúncio passando). */
     private void restaurarSom() {
         anuncios.clear();
+        pularPronto.clear();
+        mostrarCarregando(false);
         if (!somCortado) return;
         somCortado = false;
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -321,6 +355,94 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
             else am.setStreamMute(AudioManager.STREAM_MUSIC, false);
         } catch (Exception e) { /* sem controle de volume */ }
+    }
+
+    /** Arte por cima do anúncio: "Carregando a tela". O botão Pular só aparece se o pulo automático não deu certo. */
+    private void mostrarCarregando(boolean sim) {
+        if (telaCarregando == null) {
+            if (!sim) return;
+            telaCarregando = criarTelaCarregando();
+            raiz.addView(telaCarregando, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        if (sim) {
+            telaCarregando.bringToFront();
+            telaCarregando.setVisibility(View.VISIBLE);
+            boolean pronto = !pularPronto.isEmpty();
+            if (!pronto) prontoDesde = 0;
+            else if (prontoDesde == 0) prontoDesde = SystemClock.uptimeMillis();
+            boolean mostrar = pronto && SystemClock.uptimeMillis() - prontoDesde > 2500; // deu tempo do pulo automático
+            if (mostrar && botaoPular.getVisibility() != View.VISIBLE) {
+                botaoPular.setVisibility(View.VISIBLE);
+                botaoPular.requestFocus();
+            } else if (!mostrar) {
+                botaoPular.setVisibility(View.GONE);
+            }
+        } else {
+            telaCarregando.setVisibility(View.GONE);
+            botaoPular.setVisibility(View.GONE);
+            prontoDesde = 0;
+            if (embedAberto()) embed.requestFocus();
+        }
+    }
+
+    private View criarTelaCarregando() {
+        float dp = getResources().getDisplayMetrics().density;
+        int vermelho = Color.parseColor("#E50914");
+        FrameLayout tela = new FrameLayout(this);
+        tela.setBackgroundColor(Color.parseColor("#0B0B0F"));
+        tela.setClickable(true); // o toque não passa para o anúncio por baixo
+
+        LinearLayout meio = new LinearLayout(this);
+        meio.setOrientation(LinearLayout.VERTICAL);
+        meio.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView logo = new TextView(this);
+        SpannableString nome = new SpannableString("ClicTV");
+        nome.setSpan(new ForegroundColorSpan(vermelho), 4, 6, 0);
+        logo.setText(nome);
+        logo.setTextColor(Color.WHITE);
+        logo.setTextSize(40);
+        logo.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        meio.addView(logo);
+
+        ProgressBar roda = new ProgressBar(this);
+        roda.setIndeterminate(true);
+        roda.setIndeterminateTintList(ColorStateList.valueOf(vermelho));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (48 * dp), (int) (48 * dp));
+        lp.topMargin = (int) (24 * dp);
+        lp.bottomMargin = (int) (20 * dp);
+        meio.addView(roda, lp);
+
+        TextView texto = new TextView(this);
+        texto.setText("Carregando a tela…");
+        texto.setTextColor(Color.WHITE);
+        texto.setTextSize(22);
+        texto.setGravity(Gravity.CENTER);
+        meio.addView(texto);
+
+        TextView sub = new TextView(this);
+        sub.setText("Preparando o canal, só um instante");
+        sub.setTextColor(Color.parseColor("#9A9AA5"));
+        sub.setTextSize(15);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, (int) (6 * dp), 0, 0);
+        meio.addView(sub);
+
+        botaoPular = new Button(this);
+        botaoPular.setText("Pular anúncio  ▶");
+        botaoPular.setAllCaps(false);
+        botaoPular.setTextColor(Color.WHITE);
+        botaoPular.setTextSize(17);
+        botaoPular.setBackgroundTintList(ColorStateList.valueOf(vermelho));
+        botaoPular.setVisibility(View.GONE);
+        botaoPular.setFocusable(true);
+        botaoPular.setOnClickListener(v -> pedidosPular++);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = (int) (28 * dp);
+        meio.addView(botaoPular, bp);
+
+        tela.addView(meio, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        return tela;
     }
 
     private String lerAsset(String caminho) {
