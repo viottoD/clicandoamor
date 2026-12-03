@@ -38,7 +38,7 @@ window.App = (function () {
   // MINHAS FONTES — um link para cada seção (lista .m3u ou JSON/API).
   // O usuário cola os links em Ajustes. Para deixar links fixos de fábrica (todos os aparelhos e o APK),
   // preencha aqui. Exemplo gratuito de canais públicos: 'https://iptv-org.github.io/iptv/countries/br.m3u'
-  const FONTES_PADRAO = { tv: '', filmes: '', series: '', site: '', epg: '' }; // epg: link do guia XMLTV (.xml / .xml.gz)
+  const FONTES_PADRAO = { tv: 'https://reidosembeds.lat/api/channels', filmes: '', series: '', site: '', epg: '' }; // epg: link do guia XMLTV (.xml / .xml.gz)
   const NOMES_FONTE = { tv: 'TV ao vivo', filmes: 'Filmes', series: 'Séries', site: 'Site' };
   function fontes() {
     const f = { ...FONTES_PADRAO, ...store.get('fontes', {}) };
@@ -349,7 +349,7 @@ window.App = (function () {
           ${Object.keys(NOMES_FONTE).map((tipo) => {
             const st = statusFontes[tipo];
             return `<label class="fonte"><span class="fonte-nome">${NOMES_FONTE[tipo]}</span>
-              <input class="campo focusable" id="fonte-${tipo}" placeholder="${tipo === 'site' ? 'Endereço de uma página com vídeos (https://...)' : 'Link da lista de ' + NOMES_FONTE[tipo].toLowerCase() + ' (.m3u, .txt, JSON ou site)'}" value="${esc(fontes()[tipo])}" autocomplete="off">
+              <input class="campo focusable" id="fonte-${tipo}" placeholder="${tipo === 'site' ? 'Endereço de uma página com vídeos (https://...)' : 'Lista .m3u/.txt, JSON ou API de embed (ex.: …/api/channels)'}" value="${esc(fontes()[tipo])}" autocomplete="off">
               ${st ? `<span class="fonte-status ${st.ok ? 'ok' : 'erro'}">${st.ok ? '✓ ' : '✕ '}${esc(st.texto)}</span>` : ''}</label>`;
           }).join('')}
           <label class="fonte"><span class="fonte-nome">Guia de programação (EPG)</span>
@@ -486,7 +486,7 @@ window.App = (function () {
     const idx = Math.max(0, lista.findIndex((x) => x.id === id));
     Player.abrir({
       aoVivo: true,
-      lista: lista.map((x) => ({ titulo: (x.numero ? x.numero + ' · ' : '') + x.nome, sub: x.categoria, url: x.url, id: x.id })),
+      lista: lista.map((x) => ({ titulo: (x.numero ? x.numero + ' · ' : '') + x.nome, sub: x.categoria, url: x.url, id: x.id, embed: !!x.embed })),
       indice: idx,
       aoFechar: (item) => {
         if (telaAtual === 'aovivo') { const a = $(`#lv-canais [data-canal="${CSS.escape(item.id)}"]`); if (a) Nav.focar(a); }
@@ -533,7 +533,7 @@ window.App = (function () {
 
     $('#btn-fav', el).onclick = (e) => { favoritos.alternar(item.id); e.currentTarget.textContent = fav(); };
     if (!ehSerie) {
-      const tocar = () => Player.abrir({ lista: [{ titulo: item.titulo, sub: meta.join(' · '), url: item.url, id: item.id }], aoFechar: () => abrirDetalhe(item.id) });
+      const tocar = () => Player.abrir({ lista: [{ titulo: item.titulo, sub: meta.join(' · '), url: item.url, id: item.id, embed: !!item.embed }], aoFechar: () => abrirDetalhe(item.id) });
       $('#btn-assistir', el).onclick = tocar;
       const bi = $('#btn-inicio', el);
       if (bi) bi.onclick = () => { progresso.set(item.id, 0, 1); tocar(); };
@@ -550,7 +550,7 @@ window.App = (function () {
         || '<div class="vazio">Nenhum episódio nesta temporada.</div>';
       $('#eps', el).onclick = (e) => {
         const b = e.target.closest('[data-ep]'); if (!b) return;
-        const lista = t.episodios.map((ep) => ({ titulo: item.titulo, sub: `T${t.numero} · E${ep.numero} — ${ep.titulo}`, url: ep.url, id: ep.id }));
+        const lista = t.episodios.map((ep) => ({ titulo: item.titulo, sub: `T${t.numero} · E${ep.numero} — ${ep.titulo}`, url: ep.url, id: ep.id, embed: !!ep.embed }));
         Player.abrir({ lista, indice: +b.dataset.ep, aoFechar: () => abrirDetalhe(item.id, i) });
       };
       if (focarEp) setTimeout(() => Nav.primeiro('#eps .focusable'), 30);

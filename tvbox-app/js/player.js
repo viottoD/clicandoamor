@@ -7,9 +7,18 @@ window.Player = (function () {
   let lista = [], indice = 0, aoVivo = false, aoFechar = null;
   let timerInfo = null, timerSalvar = null;
   let modoYt = false; // tocando um link do YouTube (ver js/youtube.js)
+  let modoEmbed = false; // página de embed (iframe), não um arquivo de vídeo
 
   function linkValido(url) {
     return url && /^(https?|rtmp|rtsp|file):/i.test(url.trim()) && !/COLE_AQUI/i.test(url);
+  }
+  function itemEhEmbed(item) {
+    if (!item) return false;
+    if (item.embed) return true;
+    const u = (item.url || '').trim();
+    if (!linkValido(u) || (window.YouTube && YouTube.ehLink(u))) return false;
+    if (/\.(m3u8?|mp4|webm|mkv|mov|ts|mpd)(\?|$)/i.test(u)) return false;
+    return /embed/i.test(u);
   }
 
   const noApp = !!window.AndroidApp;
@@ -79,7 +88,7 @@ window.Player = (function () {
   function mostrarInfo() {
     $('player-info').classList.remove('escondido');
     clearTimeout(timerInfo);
-    timerInfo = setTimeout(() => { if (modoYt || !video.paused) $('player-info').classList.add('escondido'); }, 4000);
+    timerInfo = setTimeout(() => { if (modoYt || modoEmbed || !video.paused) $('player-info').classList.add('escondido'); }, 4000);
   }
 
   function fmt(s) {
@@ -102,6 +111,7 @@ window.Player = (function () {
     mostrarMsg('');
     mostrarInfo();
     sairDoYoutube();
+    sairDoEmbed();
     if (!linkValido(item.url)) {
       if (hls) { hls.destroy(); hls = null; }
       video.removeAttribute('src'); video.load();
@@ -110,6 +120,7 @@ window.Player = (function () {
       return;
     }
     if (YouTube.ehLink(item.url)) { tocarYoutube(item); return; }
+    if (itemEhEmbed(item)) { tocarEmbed(item); return; }
     carregando(true);
     hls = carregar(video, item.url.trim(), hls);
     const pos = !aoVivo && item.id ? App.progresso.get(item.id) : 0;
@@ -132,6 +143,34 @@ window.Player = (function () {
     $('player').classList.remove('modo-yt');
     $('player-yt').classList.add('oculto');
     video.classList.remove('oculto');
+  }
+  function sairDoEmbed() {
+    if (!modoEmbed) return;
+    modoEmbed = false;
+    $('player').classList.remove('modo-embed');
+    const box = $('player-embed');
+    box.classList.add('oculto');
+    box.innerHTML = '';
+    video.classList.remove('oculto');
+  }
+  function tocarEmbed(item) {
+    if (hls) { hls.destroy(); hls = null; }
+    video.pause(); video.removeAttribute('src'); video.load();
+    modoEmbed = true;
+    $('player').classList.add('modo-embed');
+    video.classList.add('oculto');
+    const box = $('player-embed');
+    box.classList.remove('oculto');
+    box.innerHTML = '';
+    carregando(true);
+    const frame = document.createElement('iframe');
+    frame.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+    frame.setAttribute('allowfullscreen', 'true');
+    frame.referrerPolicy = 'origin';
+    frame.src = item.url.trim();
+    frame.addEventListener('load', () => carregando(false));
+    box.appendChild(frame);
+    mostrarMsg('');
   }
   function tocarYoutube(item) {
     if (hls) { hls.destroy(); hls = null; }
@@ -195,6 +234,7 @@ window.Player = (function () {
     clearInterval(timerSalvar);
     if (hls) { hls.destroy(); hls = null; }
     sairDoYoutube();
+    sairDoEmbed();
     video.pause(); video.removeAttribute('src'); video.load();
     $('player').classList.add('oculto');
     $('player-toque').classList.remove('visivel');
@@ -213,6 +253,13 @@ window.Player = (function () {
   function teclas(e, ehVoltar) {
     if (ehVoltar) { fechar(); return true; }
     mostrarInfo();
+    if (modoEmbed) {
+      switch (e.key) {
+        case 'ArrowUp': case 'ChannelUp': trocar(-1); return true;
+        case 'ArrowDown': case 'ChannelDown': trocar(1); return true;
+      }
+      return true;
+    }
     if (modoYt) {
       const yt = YouTube.controle;
       switch (e.key) {
@@ -332,6 +379,7 @@ window.Player = (function () {
       else mostrarToque();
       return;
     }
+    if (modoEmbed || modoYt) { mostrarInfo(); return; }
     // PC com mouse: mostra info e pausa/continua
     mostrarInfo(); if (video.paused) video.play(); else video.pause();
   });

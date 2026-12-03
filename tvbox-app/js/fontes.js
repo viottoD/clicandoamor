@@ -2,8 +2,9 @@
    Aceita:
      - lista .m3u / .m3u8 (formato IPTV padrão)
      - JSON (API) com uma lista de itens, usando nomes de campo comuns:
-         nome/name/title/titulo · url/link/stream/src/file · logo/poster/capa/image/icon
-         categoria/category/group/genero/genre · descricao/description/overview/sinopse · ano/year
+         nome/name/title/titulo · url/link/stream/src/file · embed_url/player (página de embed)
+         logo/logo_url/poster/capa · preview_url (fundo) · categoria/category/group/genero/genre
+         descricao/description/overview/sinopse · ano/year
          séries: serie/series/show · temporada/season · episodio/episode
      - JSON no mesmo formato do dados/conteudo.json (aoVivo / filmes / series)
      - texto simples (.txt) com nome e link por linha
@@ -45,11 +46,11 @@ window.Fontes = (function () {
   const CAMPOS = {
     nome: ['nome', 'name', 'title', 'titulo', 'título', 'channel', 'canal'],
     url: ['url', 'link', 'stream', 'stream_url', 'streamUrl', 'src', 'file', 'm3u8', 'video', 'play'],
-    logo: ['logo', 'poster', 'capa', 'image', 'imagem', 'icon', 'thumbnail', 'thumb', 'cover', 'stream_icon'],
+    logo: ['logo', 'logo_url', 'poster', 'poster_url', 'capa', 'capa_url', 'image', 'image_url', 'imagem', 'icon', 'icon_url', 'thumbnail', 'thumb', 'cover', 'stream_icon'],
     grupo: ['categoria', 'category', 'group', 'grupo', 'group_title', 'genero', 'gênero', 'genre'],
     descricao: ['descricao', 'descrição', 'description', 'overview', 'sinopse', 'plot'],
     ano: ['ano', 'year', 'release_year'],
-    fundo: ['fundo', 'backdrop', 'background', 'banner'],
+    fundo: ['fundo', 'preview_url', 'preview', 'backdrop', 'backdrop_url', 'background', 'banner', 'fanart'],
     serie: ['serie', 'série', 'series', 'show', 'series_name'],
     temporada: ['temporada', 'season', 'season_number'],
     episodio: ['episodio', 'episódio', 'episode', 'episode_number', 'ep'],
@@ -73,22 +74,39 @@ window.Fontes = (function () {
     || (!!baseAtual && /^(\/\/|\/|\.\.?\/)?[^\s:"'<>]+\.(m3u8?|mp4|ts|mpd|webm|mkv|mov)(\?\S*)?$/i.test(v.trim())));
   const completar = (v) => { v = v.trim(); try { return new URL(v, baseAtual || undefined).href; } catch { return v; } };
   const NOMES_LINK_EXTRA = ['hls', 'hls_url', 'm3u8_url', 'video_url', 'stream_link', 'streamURL', 'source', 'playback_url', 'live_url', 'direct_source'];
+  const NOMES_EMBED = ['embed_url', 'embedUrl', 'embed', 'player_url', 'playerUrl', 'iframe', 'iframe_url', 'iframeUrl'];
   const LISTAS_FONTES = ['sources', 'streams', 'urls', 'links', 'qualities', 'files'];
+  const ehMidia = (u) => /\.(m3u8?|mp4|ts|mpd|webm|mkv|mov)(\?|$)/i.test(u);
+  const ADULTO = /(adult[oa]?|xxx|porn|er[oó]tic|\+18|18\+)/i;
 
+  function absoluto(v) {
+    v = String(v).trim();
+    if (v.startsWith('//')) v = 'https:' + v;
+    return completar(v);
+  }
+
+  // Devolve { url, embed }. Link direto de vídeo tem prioridade sobre a página de embed.
   function linkDe(o) {
     for (const k of [...CAMPOS.url, ...NOMES_LINK_EXTRA]) {
       const v = o[k];
-      if (ehLink(v)) return completar(v);
-      if (v && typeof v === 'object' && !Array.isArray(v)) { const d = linkDe(v); if (d) return d; } // {"stream": {"url": "..."}}
+      if (ehLink(v)) return { url: completar(v), embed: false };
+      if (v && typeof v === 'object' && !Array.isArray(v)) { const d = linkDe(v); if (d.url) return d; }
     }
-    for (const k of LISTAS_FONTES) {                 // {"sources": [{"file": "..."}]}
+    for (const k of LISTAS_FONTES) {
       const v = o[k];
       if (Array.isArray(v)) for (const f of v) {
-        if (ehLink(f)) return completar(f);
-        if (f && typeof f === 'object') { const d = linkDe(f); if (d) return d; }
+        if (ehLink(f)) return { url: completar(f), embed: false };
+        if (f && typeof f === 'object') { const d = linkDe(f); if (d.url) return d; }
       }
     }
-    return '';
+    for (const k of NOMES_EMBED) {
+      const v = o[k];
+      if (typeof v === 'string' && /^(https?:)?\/\//i.test(v.trim())) {
+        const url = absoluto(v);
+        if (/^https?:/i.test(url)) return { url, embed: !ehMidia(url) };
+      }
+    }
+    return { url: '', embed: false };
   }
 
   function texto(o, campo) {
@@ -99,17 +117,21 @@ window.Fontes = (function () {
   function coletar(no, ctx, saida, prof) {
     if (prof > 10 || saida.length > 60000 || !no || typeof no !== 'object') return;
     if (Array.isArray(no)) { no.forEach((x) => coletar(x, ctx, saida, prof + 1)); return; }
-    const url = linkDe(no);
+    const achado = linkDe(no);
+    const url = achado.url;
     const nome = texto(no, 'nome');
     if (url) {
+      if (no.is_active === false || no.active === false || no.enabled === false) return;
+      const grupo = texto(no, 'grupo') || ctx.grupo || '';
+      if (ADULTO.test(grupo) || ADULTO.test(nome)) return;
       const temp = parseInt(pegar(no, 'temporada'), 10) || ctx.temporada || 0;
       saida.push({
-        nome, url,
+        nome, url, embed: !!achado.embed,
         logo: texto(no, 'logo') || ctx.logo || '',
-        grupo: texto(no, 'grupo') || ctx.grupo || '',
+        grupo,
         descricao: texto(no, 'descricao'),
         ano: pegar(no, 'ano') || '',
-        fundo: texto(no, 'fundo'),
+        fundo: texto(no, 'fundo') || ctx.fundo || '',
         serie: texto(no, 'serie') || ctx.serie || '',
         temporada: temp,
         episodio: parseInt(pegar(no, 'episodio'), 10) || 0,
@@ -255,7 +277,7 @@ window.Fontes = (function () {
     itens.forEach((i, n) => {
       const g = i.grupo || 'Canais';
       if (!cats[g]) { cats[g] = { categoria: g, canais: [] }; aoVivo.push(cats[g]); }
-      cats[g].canais.push({ numero: i.numero || n + 1, nome: i.nome || 'Canal ' + (n + 1), logo: i.logo, url: i.url, tvgId: i.tvgId || '' });
+      cats[g].canais.push({ numero: i.numero || n + 1, nome: i.nome || 'Canal ' + (n + 1), logo: i.logo, fundo: i.fundo || '', url: i.url, embed: !!i.embed, tvgId: i.tvgId || '' });
     });
     return { aoVivo, filmes: [], series: [] };
   }
@@ -263,7 +285,7 @@ window.Fontes = (function () {
   function comoFilmes(itens) {
     return {
       aoVivo: [], series: [],
-      filmes: itens.map((i, n) => ({ titulo: i.nome || 'Filme ' + (n + 1), genero: i.grupo, capa: i.logo, fundo: i.fundo, descricao: i.descricao, ano: i.ano, url: i.url }))
+      filmes: itens.map((i, n) => ({ titulo: i.nome || 'Filme ' + (n + 1), genero: i.grupo, capa: i.logo, fundo: i.fundo, descricao: i.descricao, ano: i.ano, url: i.url, embed: !!i.embed }))
     };
   }
 
@@ -279,7 +301,7 @@ window.Fontes = (function () {
       if (!s.temporadas[temp]) s.temporadas[temp] = { numero: temp, episodios: [] };
       const lista = s.temporadas[temp].episodios;
       const ep = i.episodio || (m ? parseInt(m[3], 10) : lista.length + 1);
-      lista.push({ numero: ep, titulo: i.nome || 'Episódio ' + ep, url: i.url });
+      lista.push({ numero: ep, titulo: i.nome || 'Episódio ' + ep, url: i.url, embed: !!i.embed });
     });
     return {
       aoVivo: [], filmes: [],

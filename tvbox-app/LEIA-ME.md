@@ -3,7 +3,7 @@
 Player de IPTV próprio, com visual no estilo do Myflix: menu no topo, destaque grande, fileiras de capas,
 canais com categorias na lateral, filmes, séries
 (temporadas/episódios), favoritos, "continuar assistindo", busca e navegação 100% pelo
-controle remoto. **Não vem com canais nem filmes** — você coloca os seus links.
+controle remoto. A TV ao vivo já abre a API de embeds `https://reidosembeds.lat/api/channels` (dá para trocar em Ajustes). Filmes e séries continuam vazios até você colocar os seus links.
 
 ## Onde colocar os links (o jeito fácil)
 
@@ -24,8 +24,8 @@ Cada campo aceita:
 - **JSON / API** com uma lista de itens. O link não precisa terminar em `.json`: o app olha o que
   o servidor respondeu (aceita também JSONP `callback({...})`, um JSON por linha e links relativos
   como `/stream/1.m3u8`, que são completados com o endereço da API). O app reconhece campos como `name`/`title`/`nome`,
-  `url`/`link`/`stream`, `logo`/`poster`/`capa`, `category`/`genre`, `description`/`overview`,
-  `year`, e para séries `series`, `season`, `episode`. Em séries também entende nomes com `S01E02`;
+  `url`/`link`/`stream`, `embed_url`/`player` (página de player, tocada dentro do app), `logo`/`logo_url`/`poster`/`capa`, `preview_url`, `category`/`genre`, `description`/`overview`,
+  `year`, e para séries `series`, `season`, `episode`. Um JSON `{ "success": true, "data": [ ... ] }` como o de `https://reidosembeds.lat/api/channels` entra direto. Em séries também entende nomes com `S01E02`. Canais com `is_active: false` e categorias adulto são ignorados;
 - **texto simples (.txt)** com um canal por linha (`Nome, https://link` ou `Nome | https://link`),
   ou o nome numa linha e o link na linha de baixo. Linhas como `[Esportes]`, `== Esportes ==`
   ou `Esportes:` viram categoria; um link de imagem (.png, .jpg) na mesma linha vira o logo;
