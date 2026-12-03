@@ -1,4 +1,5 @@
-/* Guia de programação (EPG) no padrão XMLTV (.xml ou .xml.gz).
+/* Guia de programação (EPG) no padrão XMLTV (.xml ou .xml.gz) ou em JSON de API
+   (ex.: [{ id: "canal", data: [{ title, desc, start_date }] }] — o fim de cada programa é o início do próximo).
    - Link informado em Ajustes, ou o que vem no cabeçalho da lista .m3u (url-tvg / x-tvg-url).
    - Liga cada programa ao canal pelo tvg-id da lista ou, se não houver, pelo nome do canal.
    - Guarda só o que interessa (canais da sua lista, das últimas 3h às próximas 36h)
@@ -61,6 +62,67 @@ window.EPG = (function () {
     return new TextDecoder('utf-8').decode(bytes);
   }
 
+  // ---- Guia em JSON (APIs) ----
+  const CAMPO_TITULO = ['title', 'titulo', 'título', 'name', 'nome', 'programa', 'program'];
+  const CAMPO_INICIO = ['start', 'start_date', 'start_time', 'startTime', 'inicio', 'início', 'begin', 'since', 'from'];
+  const CAMPO_FIM = ['end', 'end_date', 'end_time', 'endTime', 'stop', 'fim', 'till', 'to'];
+  const CAMPO_DESC = ['desc', 'description', 'descricao', 'descrição', 'sinopse', 'overview', 'plot'];
+  const CAMPO_CANAL = ['id', 'channel', 'channel_id', 'channelId', 'canal', 'tvg_id', 'tvgId', 'epg_id', 'slug'];
+  const CAMPO_PROGRAMAS = ['data', 'programs', 'programmes', 'programas', 'epg', 'items', 'schedule', 'guide', 'guia', 'listings'];
+  const valor = (o, nomes) => { for (const n of nomes) if (o && o[n] !== undefined && o[n] !== null && o[n] !== '') return o[n]; return ''; };
+
+  // 1733200000 (segundos), 1733200000000 (ms), "2026-12-03T00:06:00-03:00", "2026-12-03 00:06:00", "20261203000600 -0300"
+  function dataQualquer(v) {
+    if (typeof v === 'number') return v < 1e12 ? v * 1000 : v;
+    const s = String(v || '').trim();
+    if (/^\d{10}$/.test(s)) return +s * 1000;
+    if (/^\d{13}$/.test(s)) return +s;
+    if (/^\d{12,14}/.test(s)) return dataXmltv(s);
+    const t = Date.parse(/^\d{4}-\d{2}-\d{2} \d/.test(s) ? s.replace(' ', 'T') : s);
+    return isNaN(t) ? 0 : t;
+  }
+  const ehPrograma = (o) => o && typeof o === 'object' && !Array.isArray(o) && valor(o, CAMPO_TITULO) && valor(o, CAMPO_INICIO);
+
+  // Devolve [{ chave, nome, programas: [...] }]
+  function canaisDoJson(json) {
+    const saida = [];
+    const visitar = (no, chavePai, prof) => {
+      if (!no || typeof no !== 'object' || prof > 6) return;
+      if (Array.isArray(no)) {
+        if (no.length && no.every(ehPrograma)) { if (chavePai) saida.push({ chave: chavePai, nome: '', programas: no }); return; }
+        no.forEach((x) => visitar(x, chavePai, prof + 1));
+        return;
+      }
+      const lista = CAMPO_PROGRAMAS.map((k) => no[k]).find((v) => Array.isArray(v) && v.length && v.some(ehPrograma));
+      const chave = valor(no, CAMPO_CANAL);
+      if (lista && chave) { saida.push({ chave: String(chave), nome: String(valor(no, ['name', 'nome', 'display_name', 'title']) || ''), programas: lista.filter(ehPrograma) }); return; }
+      // { "globo": [programas], "sbt": [programas] }
+      Object.entries(no).forEach(([k, v]) => visitar(v, /^\d+$/.test(k) && chavePai ? chavePai : k, prof + 1));
+    };
+    visitar(json, '', 0);
+    return saida;
+  }
+
+  function lerJson(texto, porTvg, porNome, desde, ate, novo) {
+    let json;
+    try { json = JSON.parse(texto); } catch { return false; }
+    const lista = canaisDoJson(json);
+    if (!lista.length) return false;
+    lista.forEach((c) => {
+      const ids = new Set([...(porTvg[norm(c.chave)] || []), ...(porNome[norm(c.chave)] || []), ...(c.nome ? porNome[norm(c.nome)] || [] : [])]);
+      if (!ids.size) return;
+      const progs = c.programas.map((p) => ({ ini: dataQualquer(valor(p, CAMPO_INICIO)), fimBruto: valor(p, CAMPO_FIM), p }))
+        .filter((x) => x.ini).sort((a, b) => a.ini - b.ini);
+      progs.forEach((x, i) => {
+        const fim = x.fimBruto ? dataQualquer(x.fimBruto) : (progs[i + 1] ? progs[i + 1].ini : x.ini + 3600e3);
+        if (fim < desde || x.ini > ate) return;
+        const prog = { ini: x.ini, fim, titulo: String(valor(x.p, CAMPO_TITULO)), desc: String(valor(x.p, CAMPO_DESC) || '').slice(0, 240) };
+        ids.forEach((id) => (novo[id] = novo[id] || []).push(prog));
+      });
+    });
+    return true;
+  }
+
   /* Lê os guias e liga aos canais do app. canais: [{id, nome, tvgId}] */
   async function carregar(urls, canais, forcar) {
     urls = [...new Set((urls || []).map((u) => String(u || '').trim()).filter(Boolean))];
@@ -88,7 +150,11 @@ window.EPG = (function () {
       let xml;
       try { xml = await baixarTexto(url); }
       catch (e) { erros.push(e.message); continue; }
-      if (!/<tv[\s>]/i.test(xml.slice(0, 5000))) { erros.push('o link não é um guia XMLTV'); continue; }
+      if (/^\s*[\[{]/.test(xml)) {
+        if (!lerJson(xml, porTvg, porNome, desde, ate, novo)) erros.push('não achei programas nesse guia em JSON');
+        continue;
+      }
+      if (!/<tv[\s>]/i.test(xml.slice(0, 5000))) { erros.push('o link não é um guia XMLTV nem JSON'); continue; }
 
       // canal do guia -> canais do app
       const mapa = {};
@@ -139,5 +205,5 @@ window.EPG = (function () {
   function avisar() { ouvintes.forEach((fn) => { try { fn(); } catch (e) { console.warn(e); } }); }
   function limparCache() { gravar('epgCache', null); }
 
-  return { carregar, agora, hora, aoAtualizar, limparCache, tem: () => Object.keys(porCanal).length > 0 };
+  return { norm, carregar, agora, hora, aoAtualizar, limparCache, tem: () => Object.keys(porCanal).length > 0 };
 })();

@@ -36,6 +36,26 @@ No campo **Site**, transmissões (`.m3u8` e listas) vão para **Canais** e arqui
 vão para **Filmes**. O nome vem do texto do link e a categoria do título da página. Players embutidos
 (iframe) e vídeos que o site só carrega por script não são lidos.
 
+### Links padrão de fábrica
+
+O app já vem com links prontos (em `js/app.js`, `FONTES_PADRAO`):
+
+| Campo | Link(s) |
+|---|---|
+| TV ao vivo | `https://reidosembeds.lat/api/channels` e `https://embedtv.my/api/channels` |
+| Filmes | `https://vidsrc.mov/embed/movie/{id}` |
+| Séries | `https://vidsrc.mov/embed/tv/{id}/{season}/{ep}` |
+| Guia (EPG) | `https://embedtv.my/api/epg_all` (JSON) |
+
+- **Vários links no mesmo campo** (separados por espaço): o app lê todos. O primeiro que responder
+  manda; o mesmo canal nas outras fontes vira **link reserva**, e canais que só existem nas outras entram na lista.
+  Se o canal não tocar (vídeo com erro, ou o player embed sem começar em 20s), o player troca sozinho para o próximo link.
+- **Link com `{id}`** em Filmes/Séries: o catálogo (em alta, populares, mais bem avaliados) vem do TMDB
+  e cada item toca pelo link-modelo (`{id}` = número do TMDB, `{season}` = temporada, `{ep}` = episódio).
+  As temporadas de cada série são buscadas quando ela é aberta (`js/catalogo.js`).
+- O guia aceita XMLTV ou JSON de API; os programas são ligados aos canais pelo `id` do canal.
+- A chave do TMDB já vem no app; em Ajustes dá para colocar outra.
+
 ### Arquivo guardado no aparelho
 
 Em **Ajustes → Arquivo do aparelho (.txt)**, escolha a seção (TV ao vivo, Filmes ou Séries),

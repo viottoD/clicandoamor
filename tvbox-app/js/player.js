@@ -98,6 +98,25 @@ window.Player = (function () {
     return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0');
   }
 
+  // ---------- Links reserva: se o canal cair, troca sozinho para o próximo link ----------
+  function voltarAoPrimeiroLink(item) {
+    if (item && item.original) { item.url = item.original.url; item.embed = item.original.embed; item.tentativa = 0; }
+  }
+  function proximoLink() {
+    const item = lista[indice];
+    if (!item || !item.alternativas || !item.alternativas.length) return false;
+    item.tentativa = item.tentativa || 0;
+    if (item.tentativa >= item.alternativas.length) return false;
+    if (!item.original) item.original = { url: item.url, embed: item.embed };
+    const alt = item.alternativas[item.tentativa++];
+    item.url = alt.url; item.embed = alt.embed;
+    App.toast('Link fora do ar. Trocando para outro servidor (' + (item.tentativa + 1) + '/' + (item.alternativas.length + 1) + ')…');
+    tocarAtual();
+    return true;
+  }
+  // Chamado pelo APK quando a página do player embed não começou a tocar a tempo
+  function embedSemVideo() { if (modoEmbed) proximoLink(); }
+
   function tocarAtual() {
     const item = lista[indice];
     $('pi-titulo').textContent = item.titulo;
@@ -217,6 +236,7 @@ window.Player = (function () {
   video.addEventListener('waiting', () => carregando(true));
   video.addEventListener('falhou', (e) => {
     carregando(false);
+    if (proximoLink()) return; // canal caiu: tenta o link reserva
     const it = lista[indice];
     // APK: se o vídeo não tocou direto, tenta sozinho pelo navegador dentro do player
     if (embedNativo() && it && linkValido(it.url) && !modoEmbed && !$('player').classList.contains('oculto')) {
@@ -241,7 +261,8 @@ window.Player = (function () {
 
   function abrir(opts) {
     pararPreview();
-    lista = opts.lista; indice = opts.indice || 0; aoVivo = !!opts.aoVivo; aoFechar = opts.aoFechar || null;
+    lista = opts.lista; indice = opts.indice || 0;
+    lista.forEach(voltarAoPrimeiroLink); aoVivo = !!opts.aoVivo; aoFechar = opts.aoFechar || null;
     $('player').classList.remove('oculto');
     if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(true); // celular: deita a tela
     tocarAtual();
@@ -269,6 +290,7 @@ window.Player = (function () {
     if (lista.length < 2) return;
     salvarProgresso();
     indice = (indice + delta + lista.length) % lista.length;
+    voltarAoPrimeiroLink(lista[indice]);
     tocarAtual();
   }
 
@@ -450,5 +472,5 @@ window.Player = (function () {
     if (previewEl) { previewEl.pause(); previewEl.removeAttribute('src'); previewEl.load(); previewEl.remove(); previewEl = null; }
   }
 
-  return { espelhar, abrirNoNavegador, trocarCanal: trocar, abrir, fechar, preview, pararPreview, linkValido, get aberto() { return !$('player').classList.contains('oculto'); } };
+  return { espelhar, abrirNoNavegador, embedSemVideo, trocarCanal: trocar, abrir, fechar, preview, pararPreview, linkValido, get aberto() { return !$('player').classList.contains('oculto'); } };
 })();

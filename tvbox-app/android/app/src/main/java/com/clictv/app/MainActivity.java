@@ -343,8 +343,12 @@ public class MainActivity extends Activity {
         boolean cortar = embedAberto() && !anuncios.isEmpty();
         long agora = SystemClock.uptimeMillis();
         if (cortar) anuncioAcabouEm = agora;
-        // sem sinal do vídeo em 25s (site diferente ou play manual): libera a tela para o usuário mexer
-        if (esperandoConteudo && agora - abriuEm > 25000) esperandoConteudo = false;
+        if (cortar) abriuEm = Math.max(abriuEm, agora - 5000); // tempo de anúncio não conta
+        // sem sinal do vídeo em 20s: o app tenta o link reserva do canal; sem reserva, libera a tela para o usuário mexer
+        if (esperandoConteudo && agora - abriuEm > 20000) {
+            esperandoConteudo = false;
+            web.evaluateJavascript("window.Player&&Player.embedSemVideo()", null);
+        }
         // fica no carregando: antes do vídeo começar, durante o anúncio e um instante depois (evita piscar)
         mostrarCarregando(embedAberto() && (esperandoConteudo || cortar || agora - anuncioAcabouEm < 1200));
         if (cortar == somCortado) return;
