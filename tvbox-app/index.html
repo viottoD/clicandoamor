@@ -70,6 +70,21 @@
     </div>
   </div>
 
+  <!-- JANELA: ATUALIZAÇÃO DO APP (js/atualizacao.js) -->
+  <div class="modal-fundo oculto" id="modal-atualizar">
+    <div class="modal">
+      <div class="modal-topo"><h3>Atualização do ClicTV</h3></div>
+      <div class="modal-corpo">
+        <p id="atu-texto"></p>
+        <div class="pi-barra oculto" id="atu-barra"><div id="atu-progresso"></div></div>
+      </div>
+      <div class="modal-acoes">
+        <button class="btn btn-ghost focusable" id="atu-depois" data-fechar-modal>Depois</button>
+        <button class="btn btn-primario focusable" id="atu-ok">Atualizar agora</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PLAYER EM TELA CHEIA -->
   <div id="player" class="oculto">
     <video id="video" playsinline></video>
@@ -117,6 +132,7 @@
   <script src="js/tmdb.js"></script>
   <script src="js/fontes.js"></script>
   <script src="js/epg.js"></script>
+  <script src="js/atualizacao.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

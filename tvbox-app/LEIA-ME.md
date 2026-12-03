@@ -124,11 +124,18 @@ versão mais nova e confirme a instalação. Na primeira vez o Android pede para
 Dentro do APK as listas e vídeos são lidos direto pelo Android, sem o bloqueio (CORS) do
 navegador, e links `http://` funcionam.
 
-**Atualizar sem perder os links salvos (opcional):** cadastre uma chave fixa nos segredos do
-GitHub (Settings → Secrets and variables → Actions): `CLICTV_KEYSTORE_BASE64` (o arquivo
-`.keystore` em base64) e `CLICTV_KEYSTORE_PASSWORD`. Sem a chave fixa, cada APK sai com uma
-chave de teste diferente e, para atualizar, é preciso desinstalar a versão antiga antes.
-A chave nunca fica no repositório.
+**Atualização automática:** ao abrir, o app procura uma versão nova nos Releases do GitHub. Se
+tiver, aparece a janela **Atualização do ClicTV** → **Atualizar agora**: ele baixa o APK e abre a
+tela **Instalar** do Android, que instala por cima mantendo links, favoritos e ajustes. Também dá
+para procurar na mão em **Ajustes → Atualização do app**. Na primeira vez o Android pede para
+liberar **Instalar apps desconhecidos** para o ClicTV. Configuração em `js/atualizacao.js`
+(bloco **CONFIGURAÇÃO DA ATUALIZAÇÃO**).
+
+**Chave de assinatura fixa:** o Android só instala por cima se todo APK tiver a mesma chave. O build
+cria uma chave no primeiro APK e a guarda no cache do GitHub. Se ficar 7 dias sem nenhum build, o
+cache some, uma chave nova é criada e será preciso desinstalar uma vez. Para uma chave permanente,
+cadastre nos segredos do GitHub (Settings → Secrets and variables → Actions) `CLICTV_KEYSTORE_BASE64`
+(o arquivo `.keystore` em base64) e `CLICTV_KEYSTORE_PASSWORD`. A chave nunca fica no repositório.
 
 **Celular e tablet:** o mesmo APK funciona no celular. Lá o app gira livremente (em pé ou
 deitado), deita sozinho ao abrir um vídeo e mostra controles de toque no player, com o botão

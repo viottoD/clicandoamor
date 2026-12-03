@@ -407,6 +407,13 @@ window.App = (function () {
           Ou rode <code>node servidor.js</code> no computador e use o painel <code>http://localhost:8080/admin.html</code>.</p>
         </div>
         <div class="bloco">
+          <h2>Atualização do app</h2>
+          ${Atualizacao.noApp
+            ? `<p>Versão instalada: <b>v${Atualizacao.versaoInstalada()}</b>. O ClicTV procura versão nova sempre que abre e avisa quando tiver.</p>
+               <div class="botoes"><button class="btn btn-sec focusable" id="btn-atualizar-app">Procurar atualização</button></div>`
+            : '<p>No site você usa sempre a versão mais nova. No APK, o app avisa e se atualiza sozinho.</p>'}
+        </div>
+        <div class="bloco">
           <h2>Dados do aparelho</h2>
           <div class="botoes">
             <button class="btn btn-ghost focusable" id="btn-limpar-hist">Limpar "Continuar assistindo"</button>
@@ -565,8 +572,9 @@ window.App = (function () {
     escolherTipo('canal');
     setTimeout(() => Nav.focar($('#add-nome')), 30);
   }
+  const modalAberto = () => $$('.modal-fundo').some((m) => !m.classList.contains('oculto'));
   function fecharModal() {
-    $('#modal-add').classList.add('oculto');
+    $$('.modal-fundo').forEach((m) => m.classList.add('oculto'));
     if (focoAntesModal && focoAntesModal.isConnected) Nav.focar(focoAntesModal); else Nav.primeiro('.menu-item.ativo');
   }
   function escolherTipo(t) {
@@ -660,6 +668,7 @@ window.App = (function () {
       catch { toast('O arquivo é grande demais para guardar no aparelho. Use um link em Minhas fontes.'); return; }
       recarregar('Arquivo carregado');
     };
+    if ($('#btn-atualizar-app')) $('#btn-atualizar-app').onclick = () => Atualizacao.verificar(true);
     $('#btn-limpar-hist').onclick = () => { store.set('progresso', {}); toast('Histórico limpo'); };
     $('#btn-limpar-fav').onclick = () => { store.set('favoritos', []); toast('Minha lista limpa'); };
     $('#tela-config').onclick = (e) => {
@@ -687,7 +696,7 @@ window.App = (function () {
   // ---------- Botão Voltar ----------
   let ultimoVoltar = 0;
   Nav.onVoltar(() => {
-    if (!$('#modal-add').classList.contains('oculto')) { fecharModal(); return; }
+    if (modalAberto()) { fecharModal(); return; }
     const noMenu = Nav.atual && Nav.atual.closest('#topnav');
     if (telaAtual === 'detalhe' && pilha.length) {
       const p = pilha.pop();

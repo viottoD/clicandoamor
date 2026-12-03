@@ -2,16 +2,21 @@ package com.clictv.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.app.UiModeManager;
+import android.content.BroadcastReceiver;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.database.Cursor;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
@@ -37,6 +42,8 @@ public class MainActivity extends Activity {
     private boolean ehTv;
     private ValueCallback<Uri[]> arquivoEscolhido;
     private static final int PEDIDO_ARQUIVO = 7;
+    private long downloadAtualizacao = -1;
+    private BroadcastReceiver fimDownload;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -149,6 +156,67 @@ public class MainActivity extends Activity {
             return false;
         }
 
+        /** Número da versão instalada (o mesmo número do Release clictv-vN no GitHub). */
+        @JavascriptInterface
+        public int versao() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
+        /** Baixa o APK novo e, ao terminar, abre a tela "Instalar" do Android.
+         *  Devolve "baixando", "permissao" (falta liberar "Instalar apps desconhecidos") ou o erro. */
+        @JavascriptInterface
+        public String atualizar(String url) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                try {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception e) {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_SECURITY_SETTINGS);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                    } catch (Exception ignorado) { /* sem tela de ajustes */ }
+                }
+                return "permissao";
+            }
+            try {
+                java.io.File arquivo = arquivoAtualizacao();
+                if (arquivo.exists()) arquivo.delete();
+                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                DownloadManager.Request pedido = new DownloadManager.Request(Uri.parse(url));
+                pedido.setTitle("ClicTV - atualização");
+                pedido.setMimeType("application/vnd.android.package-archive");
+                pedido.setDestinationUri(Uri.fromFile(arquivo));
+                pedido.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
+                ouvirFimDownload();
+                downloadAtualizacao = dm.enqueue(pedido);
+                return "baixando";
+            } catch (Exception e) {
+                return String.valueOf(e.getMessage());
+            }
+        }
+
+        /** Porcentagem baixada da atualização (0-100), ou -1 se não souber. */
+        @JavascriptInterface
+        public int progressoAtualizacao() {
+            if (downloadAtualizacao < 0) return -1;
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            Cursor c = dm.query(new DownloadManager.Query().setFilterById(downloadAtualizacao));
+            try {
+                if (c == null || !c.moveToFirst()) return -1;
+                long feito = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                return total > 0 ? (int) (feito * 100 / total) : -1;
+            } finally {
+                if (c != null) c.close();
+            }
+        }
+
         /** Abre o link no app oficial do YouTube (TV ou celular). */
         @JavascriptInterface
         public boolean abrirYoutube(String url) {
@@ -217,6 +285,61 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) esconderBarras();
+    }
+
+    private java.io.File arquivoAtualizacao() {
+        return new java.io.File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "ClicTV-atualizacao.apk");
+    }
+
+    private void ouvirFimDownload() {
+        if (fimDownload != null) return;
+        fimDownload = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (id != downloadAtualizacao) return;
+                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                boolean ok = false;
+                Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
+                if (c != null) {
+                    if (c.moveToFirst()) ok = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL;
+                    c.close();
+                }
+                downloadAtualizacao = -1;
+                if (ok && instalar(dm, id)) avisarJs("instalando");
+                else avisarJs("falhou");
+            }
+        };
+        IntentFilter filtro = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(fimDownload, filtro, Context.RECEIVER_EXPORTED);
+        else registerReceiver(fimDownload, filtro);
+    }
+
+    private boolean instalar(DownloadManager dm, long id) {
+        try {
+            Uri apk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    ? dm.getUriForDownloadedFile(id)
+                    : Uri.fromFile(arquivoAtualizacao());
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(apk, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void avisarJs(String estado) {
+        web.post(() -> web.evaluateJavascript("window.Atualizacao&&Atualizacao.aviso('" + estado + "')", null));
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (fimDownload != null) {
+            try { unregisterReceiver(fimDownload); } catch (Exception ignorado) { /* já removido */ }
+        }
+        super.onDestroy();
     }
 
     @Override
