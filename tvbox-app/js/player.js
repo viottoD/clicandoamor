@@ -188,6 +188,7 @@ window.Player = (function () {
     video.pause(); video.removeAttribute('src'); video.load();
     carregando(false);
     const url = item.url.trim();
+    if (YouTube.abrirNoApp() && embedNativo()) { tocarEmbed(item); return; } // abre o YouTube no navegador do player, sem sair do app
     if (YouTube.abrirNoApp()) {
       // APK: abre no app oficial do YouTube; ao voltar, o usuário cai na lista do ClicTV
       if (window.AndroidApp.abrirYoutube(url)) { App.toast('Abrindo no YouTube…'); setTimeout(fechar, 0); }
@@ -214,7 +215,17 @@ window.Player = (function () {
 
   video.addEventListener('playing', () => { carregando(false); mostrarMsg(''); });
   video.addEventListener('waiting', () => carregando(true));
-  video.addEventListener('falhou', (e) => { carregando(false); mostrarMsg(MOTIVOS[e.detail] || MOTIVOS.rede); });
+  video.addEventListener('falhou', (e) => {
+    carregando(false);
+    const it = lista[indice];
+    // APK: se o vídeo não tocou direto, tenta sozinho pelo navegador dentro do player
+    if (embedNativo() && it && linkValido(it.url) && !modoEmbed && !$('player').classList.contains('oculto')) {
+      App.toast('Tentando pelo navegador do player…');
+      tocarEmbed(it);
+      return;
+    }
+    mostrarMsg(MOTIVOS[e.detail] || MOTIVOS.rede);
+  });
   video.addEventListener('timeupdate', () => {
     if (aoVivo || !video.duration) return;
     $('pi-progresso').style.width = (video.currentTime / video.duration * 100) + '%';
@@ -331,7 +342,7 @@ window.Player = (function () {
     ['pt-atual', 'pt-barra', 'pt-total'].forEach((id) => $(id).classList.toggle('oculto', aoVivo));
     $('pt-aovivo').classList.toggle('oculto', !aoVivo);
     $('pt-externo').classList.toggle('oculto', !(window.AndroidApp && window.AndroidApp.abrirExterno));
-    $('pt-navegador').classList.toggle('oculto', !!window.AndroidApp && !window.AndroidApp.abrirNavegador); // APK antigo não tem
+    $('pt-navegador').classList.toggle('oculto', !!window.AndroidApp && !window.AndroidApp.abrirEmbed); // APK antigo não tem
     $('pt-barra').value = 0; $('pt-atual').textContent = '0:00'; $('pt-total').textContent = '';
   }
   function iconePlay() {
@@ -369,17 +380,13 @@ window.Player = (function () {
     mostrarMsg(INSTRUCOES_ESPELHAR);
   }
 
-  // Abre o link atual no navegador padrão do aparelho. O Android escolhe sozinho o app
-  // (o navegador padrão), sem perguntar. No PC/navegador abre em uma aba nova.
+  // Abre o link atual num navegador. No APK é o navegador DENTRO do player (não sai do app);
+  // no PC/navegador abre em uma aba nova.
   function abrirNoNavegador() {
     const it = lista[indice];
     if (!it || !linkValido(it.url)) { App.toast('Este item não tem link'); return; }
     const url = it.url.trim();
-    if (window.AndroidApp && window.AndroidApp.abrirNavegador) {
-      if (window.AndroidApp.abrirNavegador(url)) { App.toast('Abrindo no navegador…'); setTimeout(fechar, 0); }
-      else App.toast('Nenhum navegador encontrado neste aparelho');
-      return;
-    }
+    if (embedNativo()) { sairDoYoutube(); tocarEmbed(it); return; }
     const janela = window.open(url, '_blank', 'noopener');
     if (janela === null && !window.AndroidApp) location.href = url; // bloqueador de pop-up: abre na mesma aba
     else { video.pause(); }
