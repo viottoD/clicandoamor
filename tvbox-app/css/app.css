@@ -250,6 +250,12 @@ body.toque #player-msg { top: auto; bottom: 96px; transform: translateX(-50%); m
 #player-trava.visivel > * { opacity: 1; }
 #pt-desbloquear { width: 72px; height: 72px; background: rgba(229,9,20,.92); }
 #pt-desbloquear svg { width: 32px; height: 32px; }
+#player-trava { touch-action: none; -webkit-user-select: none; user-select: none; }
+#player-trava:not(.visivel) > * { pointer-events: none; }
+#pt-desbloquear { position: relative; overflow: hidden; -webkit-touch-callout: none; }
+#pt-desbloquear svg { position: relative; z-index: 1; }
+#pt-desbloquear::before { content: ''; position: absolute; inset: 0; background: rgba(255,255,255,.45); transform: scaleY(0); transform-origin: bottom; }
+#pt-desbloquear.segurando::before { transform: scaleY(1); transition: transform .9s linear; }
 .trava-dica { font-size: 14px; background: rgba(0,0,0,.6); padding: 6px 14px; border-radius: 999px; text-align: center; }
 @media (max-width: 560px) { .pt-texto span { display: none; } .pt-texto { padding: 0; width: 44px; } }
 

@@ -268,6 +268,7 @@ window.Player = (function () {
     if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(true); // celular: deita a tela
     tocarAtual();
     if (ehToque()) mostrarToque();
+    manterTelaAcesa(true);
     clearInterval(timerSalvar);
     timerSalvar = setInterval(salvarProgresso, 5000);
     Nav.interceptar(teclas);
@@ -282,6 +283,8 @@ window.Player = (function () {
     video.pause(); video.removeAttribute('src'); video.load();
     $('player').classList.add('oculto');
     $('player-toque').classList.remove('visivel');
+    destravar();
+    manterTelaAcesa(false);
     if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(false); // celular: volta a girar
     Nav.interceptar(null);
     if (aoFechar) aoFechar(lista[indice], indice);
@@ -440,6 +443,7 @@ window.Player = (function () {
   }
   function destravar() {
     bloqueado = false;
+    soltarCadeado();
     clearTimeout(timerTrava);
     $('player').classList.remove('bloqueado');
     $('player-trava').classList.add('oculto');
@@ -455,10 +459,43 @@ window.Player = (function () {
   }
   acoesToque['pt-bloquear'] = () => bloquear(true);
 
+  // Desbloquear exige SEGURAR o cadeado ~1s, e ele só responde depois de aparecer
+  // (um toque qualquer na tela só mostra o cadeado). Assim um toque sem querer não destrava.
+  let timerSegurar = null;
+  const btnDesbloquear = $('pt-desbloquear');
+  function soltarCadeado() { clearTimeout(timerSegurar); btnDesbloquear.classList.remove('segurando'); }
+  btnDesbloquear.addEventListener('pointerdown', (e) => {
+    const jaAparecia = $('player-trava').classList.contains('visivel');
+    mostrarTrava();
+    if (!jaAparecia) return;
+    e.preventDefault();
+    btnDesbloquear.classList.add('segurando');
+    clearTimeout(timerSegurar);
+    timerSegurar = setTimeout(() => bloquear(false), 900);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btnDesbloquear.addEventListener(ev, soltarCadeado));
+  btnDesbloquear.addEventListener('contextmenu', (e) => e.preventDefault());
+  $('player-trava').addEventListener('pointerdown', (e) => { if (!e.target.closest('#pt-desbloquear')) mostrarTrava(); });
+
+  // Mantém a tela acesa enquanto o player está aberto (no APK o app já faz isso sozinho)
+  let wakeLock = null, querAcesa = false;
+  async function manterTelaAcesa(sim) {
+    querAcesa = sim;
+    try {
+      if (sim && !wakeLock && navigator.wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!sim && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
+    } catch (_) { wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && querAcesa) manterTelaAcesa(true);
+  });
+
   $('player').addEventListener('click', (e) => {
     if (bloqueado) {
       // tela bloqueada: só o cadeado responde
-      if (e.target.closest('#pt-desbloquear')) bloquear(false); else mostrarTrava();
+      mostrarTrava(); // desbloqueio é segurando o cadeado (ver acima)
       return;
     }
     const b = e.target.closest('.pt-btn');
