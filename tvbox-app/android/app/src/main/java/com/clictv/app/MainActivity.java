@@ -17,6 +17,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Message;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
@@ -24,6 +25,7 @@ import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -71,9 +73,47 @@ public class MainActivity extends Activity {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); // aceita links http://
         }
         s.setUserAgentString(s.getUserAgentString() + " ClicTV/1.0");
+        // Players embed com anúncio: muitos só liberam o vídeo depois de abrir um pop-up.
+        // Deixa o pop-up "abrir" (é descartado em onCreateWindow), assim o player destrava.
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setSupportMultipleWindows(true);
 
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            // Anúncio tentando trocar a tela inteira do app (top.location): bloqueia e fica no app
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && r.isForMainFrame() && saiDoApp(r.getUrl().toString());
+            }
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                return saiDoApp(url);
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
+            // Pop-up de anúncio: cria uma janela invisível que é jogada fora assim que começa a carregar
+            @Override
+            public boolean onCreateWindow(WebView v, boolean dialogo, boolean gestoDoUsuario, Message msg) {
+                final WebView descartavel = new WebView(MainActivity.this);
+                descartavel.setWebViewClient(new WebViewClient() {
+                    @Override
+                    @SuppressWarnings("deprecation")
+                    public boolean shouldOverrideUrlLoading(WebView w, String url) {
+                        w.post(w::destroy);
+                        return true;
+                    }
+                    @Override
+                    public void onPageStarted(WebView w, String url, android.graphics.Bitmap icone) {
+                        w.stopLoading();
+                        w.post(w::destroy);
+                    }
+                });
+                WebView.WebViewTransport t = (WebView.WebViewTransport) msg.obj;
+                t.setWebView(descartavel);
+                msg.sendToTarget();
+                return true;
+            }
+
             // Botão "Abrir arquivo" em Ajustes: abre o seletor de arquivos do Android
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -102,7 +142,12 @@ public class MainActivity extends Activity {
         esconderBarras();
     }
 
-    private boolean detectarTv() {
+    /** true = endereço fora do app (o app roda em file:///android_asset). */
+    private boolean saiDoApp(String url) {
+        return url != null && !url.startsWith("file:") && !url.startsWith("about:") && !url.startsWith("javascript:");
+    }
+
+        private boolean detectarTv() {
         UiModeManager ui = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
         if (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) return true;
         PackageManager pm = getPackageManager();
