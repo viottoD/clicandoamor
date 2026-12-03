@@ -6,6 +6,7 @@ window.Player = (function () {
   let hls = null, previewHls = null;
   let lista = [], indice = 0, aoVivo = false, aoFechar = null;
   let timerInfo = null, timerSalvar = null;
+  let modoYt = false; // tocando um link do YouTube (ver js/youtube.js)
 
   function linkValido(url) {
     return url && /^(https?|rtmp|rtsp|file):/i.test(url.trim()) && !/COLE_AQUI/i.test(url);
@@ -78,7 +79,7 @@ window.Player = (function () {
   function mostrarInfo() {
     $('player-info').classList.remove('escondido');
     clearTimeout(timerInfo);
-    timerInfo = setTimeout(() => { if (!video.paused) $('player-info').classList.add('escondido'); }, 4000);
+    timerInfo = setTimeout(() => { if (modoYt || !video.paused) $('player-info').classList.add('escondido'); }, 4000);
   }
 
   function fmt(s) {
@@ -100,6 +101,7 @@ window.Player = (function () {
     if (aoVivo) mostrarGuia();
     mostrarMsg('');
     mostrarInfo();
+    sairDoYoutube();
     if (!linkValido(item.url)) {
       if (hls) { hls.destroy(); hls = null; }
       video.removeAttribute('src'); video.load();
@@ -107,10 +109,57 @@ window.Player = (function () {
       mostrarMsg('Link não configurado.<br><small>Coloque o link deste item no arquivo <b>dados/conteudo.json</b> ou em Ajustes.</small>');
       return;
     }
+    if (YouTube.ehLink(item.url)) { tocarYoutube(item); return; }
     carregando(true);
     hls = carregar(video, item.url.trim(), hls);
     const pos = !aoVivo && item.id ? App.progresso.get(item.id) : 0;
     if (pos > 10) video.addEventListener('loadedmetadata', () => { video.currentTime = pos; }, { once: true });
+  }
+
+  // ---------- YouTube (configuração em js/youtube.js) ----------
+  const ERROS_YT = {
+    2: 'O link do YouTube está incompleto ou errado.',
+    5: 'Este vídeo do YouTube não toca neste aparelho.',
+    100: 'Vídeo não encontrado no YouTube (pode ter sido removido ou ser privado).',
+    101: 'O dono deste vídeo não permite que ele toque fora do YouTube.',
+    150: 'O dono deste vídeo não permite que ele toque fora do YouTube.',
+    153: 'O YouTube recusou tocar dentro do app.<br><small>Em <b>js/youtube.js</b> deixe <b>noApk: \'app\'</b> para abrir no app do YouTube.</small>'
+  };
+  function sairDoYoutube() {
+    if (!modoYt) return;
+    YouTube.desmontar();
+    modoYt = false;
+    $('player').classList.remove('modo-yt');
+    $('player-yt').classList.add('oculto');
+    video.classList.remove('oculto');
+  }
+  function tocarYoutube(item) {
+    if (hls) { hls.destroy(); hls = null; }
+    video.pause(); video.removeAttribute('src'); video.load();
+    carregando(false);
+    const url = item.url.trim();
+    if (YouTube.abrirNoApp()) {
+      // APK: abre no app oficial do YouTube; ao voltar, o usuário cai na lista do ClicTV
+      if (window.AndroidApp.abrirYoutube(url)) { App.toast('Abrindo no YouTube…'); setTimeout(fechar, 0); }
+      else mostrarMsg('Não encontrei o app do YouTube neste aparelho.<br><small>Instale o YouTube, ou mude <b>noApk</b> para <b>\'embutido\'</b> em <b>js/youtube.js</b>.</small>');
+      return;
+    }
+    if (YouTube.analisar(url).handle) {
+      mostrarMsg('Link de canal com @nome não toca dentro do app.<br><small>Use o link de um vídeo ou da transmissão (youtube.com/watch?v=… ou youtube.com/live/…) ou o endereço youtube.com/channel/UC…/live.</small>');
+      return;
+    }
+    modoYt = true;
+    $('player').classList.add('modo-yt');
+    video.classList.add('oculto');
+    $('player-yt').classList.remove('oculto');
+    const pos = !aoVivo && item.id ? App.progresso.get(item.id) : 0;
+    YouTube.montar($('player-yt'), url, pos > 10 ? pos : 0, (s) => {
+      if (s.erro !== undefined) { mostrarMsg(ERROS_YT[s.erro] || 'O YouTube não conseguiu tocar este vídeo (erro ' + s.erro + ').'); return; }
+      if (s.estadoPlayer === 1) mostrarMsg('');
+      if (!aoVivo && s.duracao) {
+        $('pi-tempo').textContent = fmt(s.tempo) + ' / ' + fmt(s.duracao);
+      }
+    });
   }
 
   video.addEventListener('playing', () => { carregando(false); mostrarMsg(''); });
@@ -124,7 +173,9 @@ window.Player = (function () {
 
   function salvarProgresso() {
     const item = lista[indice];
-    if (!aoVivo && item && item.id && video.duration) App.progresso.set(item.id, video.currentTime, video.duration);
+    if (aoVivo || !item || !item.id) return;
+    if (modoYt) { const e = YouTube.controle.estado; if (e.duracao) App.progresso.set(item.id, e.tempo, e.duracao); return; }
+    if (video.duration) App.progresso.set(item.id, video.currentTime, video.duration);
   }
 
   function abrir(opts) {
@@ -143,6 +194,7 @@ window.Player = (function () {
     salvarProgresso();
     clearInterval(timerSalvar);
     if (hls) { hls.destroy(); hls = null; }
+    sairDoYoutube();
     video.pause(); video.removeAttribute('src'); video.load();
     $('player').classList.add('oculto');
     $('player-toque').classList.remove('visivel');
@@ -161,6 +213,18 @@ window.Player = (function () {
   function teclas(e, ehVoltar) {
     if (ehVoltar) { fechar(); return true; }
     mostrarInfo();
+    if (modoYt) {
+      const yt = YouTube.controle;
+      switch (e.key) {
+        case 'Enter': case ' ': case 'MediaPlayPause': yt.alternar(); return true;
+        case 'ArrowUp': case 'ChannelUp': trocar(-1); return true;
+        case 'ArrowDown': case 'ChannelDown': trocar(1); return true;
+        case 'ArrowLeft': case 'MediaRewind': if (!aoVivo) yt.pular(-10); return true;
+        case 'ArrowRight': case 'MediaFastForward': if (!aoVivo) yt.pular(10); return true;
+      }
+      if (e.keyCode === 23 || e.keyCode === 13) yt.alternar();
+      return true;
+    }
     switch (e.key) {
       case 'Enter': case ' ': case 'MediaPlayPause':
         if (video.paused) video.play(); else video.pause();
@@ -247,7 +311,11 @@ window.Player = (function () {
   const acoesToque = {
     'pt-voltar': () => fechar(),
     'pt-espelhar': espelhar,
-    'pt-externo': () => { const it = lista[indice]; if (it && !window.AndroidApp.abrirExterno(it.url)) App.toast('Nenhum app de vídeo encontrado'); },
+    'pt-externo': () => {
+      const it = lista[indice]; if (!it) return;
+      const ok = YouTube.ehLink(it.url) && window.AndroidApp.abrirYoutube ? window.AndroidApp.abrirYoutube(it.url) : window.AndroidApp.abrirExterno(it.url);
+      if (!ok) App.toast('Nenhum app de vídeo encontrado');
+    },
     'pt-play': () => { if (video.paused) video.play(); else video.pause(); },
     'pt-menos': () => { video.currentTime = Math.max(0, video.currentTime - 10); },
     'pt-mais': () => { video.currentTime += 10; },
@@ -274,6 +342,12 @@ window.Player = (function () {
     clearTimeout(previewTimer);
     pararPreview();
     if (!linkValido(url)) { el.innerHTML = '<span>Link não configurado</span>'; return; }
+    if (YouTube.ehLink(url)) {
+      const img = YouTube.capa(url);
+      el.innerHTML = (img ? '<img src="' + img + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55">' : '')
+        + '<span style="position:relative">YouTube · aperte OK para assistir</span>';
+      return;
+    }
     el.innerHTML = '<span>Carregando…</span>';
     previewTimer = setTimeout(() => {
       el.innerHTML = '';

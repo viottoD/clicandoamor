@@ -73,6 +73,21 @@ Para testar no PC, rode `node servidor.js` e abra `http://localhost:8080`: quand
 bloquear uma lista ou API, o próprio servidor busca o link (`/proxy`). No GitHub Pages isso
 não existe, porque lá não há servidor.
 
+## YouTube
+
+Links do YouTube funcionam em qualquer lugar onde se cola um link (botão **+**, Minhas fontes,
+`.txt`, `.m3u`, `conteudo.json`): vídeo (`watch?v=`, `youtu.be/`), transmissão ao vivo (`/live/...`),
+shorts, lista (`playlist?list=`) e o ao vivo atual de um canal (`youtube.com/channel/UC.../live`).
+
+- **No site/navegador:** toca dentro do ClicTV, com os controles do próprio YouTube. No controle remoto:
+  OK pausa, ◀ ▶ voltam/avançam 10s, ▲ ▼ trocam de canal.
+- **No APK:** abre no app oficial do YouTube (o YouTube costuma bloquear vídeos embutidos em apps
+  instalados por fora da loja). Ao sair do YouTube, você volta para o ClicTV.
+
+**Para mudar as opções** (autoplay, legendas, idioma, mudo, repetir, abrir no app ou dentro do ClicTV),
+abra `js/youtube.js`: o bloco **CONFIGURAÇÃO DO YOUTUBE** fica logo no começo do arquivo, com cada opção
+explicada.
+
 ## Capas e sinopses automáticas (TMDB)
 Em **Ajustes → Capas e sinopses (TMDB)** cole sua chave gratuita do TMDB (themoviedb.org →
 Configurações → API). O app passa a preencher capa, fundo, sinopse, ano, gênero e nota dos

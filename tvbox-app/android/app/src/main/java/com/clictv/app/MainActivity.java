@@ -149,6 +149,29 @@ public class MainActivity extends Activity {
             return false;
         }
 
+        /** Abre o link no app oficial do YouTube (TV ou celular). */
+        @JavascriptInterface
+        public boolean abrirYoutube(String url) {
+            String[] apps = {"com.google.android.youtube.tv", "com.google.android.youtube", "com.google.android.apps.youtube.kids"};
+            for (String app : apps) {
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    i.setPackage(app);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                } catch (Exception e) { /* app não instalado: tenta o próximo */ }
+            }
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
         /** Abre o vídeo em outro app (VLC, Web Video Caster, MX Player...), que pode transmitir para a TV. */
         @JavascriptInterface
         public boolean abrirExterno(String url) {
