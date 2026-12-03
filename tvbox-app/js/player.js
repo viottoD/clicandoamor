@@ -144,9 +144,12 @@ window.Player = (function () {
     $('player-yt').classList.add('oculto');
     video.classList.remove('oculto');
   }
+  // APK: o embed abre numa tela de navegador dentro do app (toca como no Chrome, sem sair do ClicTV)
+  const embedNativo = () => !!(window.AndroidApp && window.AndroidApp.abrirEmbed);
   function sairDoEmbed() {
     if (!modoEmbed) return;
     modoEmbed = false;
+    if (embedNativo()) window.AndroidApp.fecharEmbed();
     $('player').classList.remove('modo-embed');
     const box = $('player-embed');
     box.classList.add('oculto');
@@ -162,6 +165,8 @@ window.Player = (function () {
     const box = $('player-embed');
     box.classList.remove('oculto');
     box.innerHTML = '';
+    mostrarMsg('');
+    if (embedNativo()) { carregando(false); window.AndroidApp.abrirEmbed(item.url.trim()); return; }
     carregando(true);
     const frame = document.createElement('iframe');
     frame.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
@@ -438,5 +443,5 @@ window.Player = (function () {
     if (previewEl) { previewEl.pause(); previewEl.removeAttribute('src'); previewEl.load(); previewEl.remove(); previewEl = null; }
   }
 
-  return { espelhar, abrirNoNavegador, abrir, fechar, preview, pararPreview, linkValido, get aberto() { return !$('player').classList.contains('oculto'); } };
+  return { espelhar, abrirNoNavegador, trocarCanal: trocar, abrir, fechar, preview, pararPreview, linkValido, get aberto() { return !$('player').classList.contains('oculto'); } };
 })();

@@ -20,6 +20,9 @@ import android.os.Environment;
 import android.os.Message;
 import android.provider.Settings;
 import android.view.KeyEvent;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.widget.FrameLayout;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -41,6 +44,12 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
 
     private WebView web;
+    private FrameLayout raiz;
+    private WebView embed;               // tela do player embed (navegador dentro do app)
+    private String hostEmbed;
+    private boolean embedCarregou;
+    private View telaCheia;              // vídeo em tela cheia pedido pelo player embed
+    private WebChromeClient.CustomViewCallback telaCheiaCb;
     private boolean ehTv;
     private ValueCallback<Uri[]> arquivoEscolhido;
     private static final int PEDIDO_ARQUIVO = 7;
@@ -59,7 +68,12 @@ public class MainActivity extends Activity {
 
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B0B0F);
-        setContentView(web);
+        raiz = new FrameLayout(this);
+        raiz.setBackgroundColor(0xFF000000);
+        raiz.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(raiz);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true); // players em iframe que dependem de cookie
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -94,24 +108,7 @@ public class MainActivity extends Activity {
             // Pop-up de anúncio: cria uma janela invisível que é jogada fora assim que começa a carregar
             @Override
             public boolean onCreateWindow(WebView v, boolean dialogo, boolean gestoDoUsuario, Message msg) {
-                final WebView descartavel = new WebView(MainActivity.this);
-                descartavel.setWebViewClient(new WebViewClient() {
-                    @Override
-                    @SuppressWarnings("deprecation")
-                    public boolean shouldOverrideUrlLoading(WebView w, String url) {
-                        w.post(w::destroy);
-                        return true;
-                    }
-                    @Override
-                    public void onPageStarted(WebView w, String url, android.graphics.Bitmap icone) {
-                        w.stopLoading();
-                        w.post(w::destroy);
-                    }
-                });
-                WebView.WebViewTransport t = (WebView.WebViewTransport) msg.obj;
-                t.setWebView(descartavel);
-                msg.sendToTarget();
-                return true;
+                return descartarPopup(msg);
             }
 
             // Botão "Abrir arquivo" em Ajustes: abre o seletor de arquivos do Android
@@ -140,6 +137,118 @@ public class MainActivity extends Activity {
         else web.loadUrl("file:///android_asset/www/index.html");
 
         esconderBarras();
+    }
+
+    /** Pop-up de anúncio: entrega uma janela invisível que é jogada fora assim que começa a carregar. */
+    private boolean descartarPopup(Message msg) {
+        final WebView descartavel = new WebView(MainActivity.this);
+        descartavel.setWebViewClient(new WebViewClient() {
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView w, String url) {
+                w.post(w::destroy);
+                return true;
+            }
+            @Override
+            public void onPageStarted(WebView w, String url, android.graphics.Bitmap icone) {
+                w.stopLoading();
+                w.post(w::destroy);
+            }
+        });
+        WebView.WebViewTransport t = (WebView.WebViewTransport) msg.obj;
+        t.setWebView(descartavel);
+        msg.sendToTarget();
+        return true;
+    }
+
+    /* ---------- Player embed: abre a página do player como no navegador, mas dentro do app ----------
+       No iframe muitos sites recusam tocar (bloqueiam incorporação, exigem cookies ou detectam o app).
+       Aqui a página é aberta direto, como no Chrome, numa tela por cima do app.                      */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void mostrarEmbed(String url) {
+        if (embed == null) {
+            embed = new WebView(this);
+            embed.setBackgroundColor(0xFF000000);
+            WebSettings s = embed.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setDatabaseEnabled(true);
+            s.setMediaPlaybackRequiresUserGesture(false);
+            s.setJavaScriptCanOpenWindowsAutomatically(true);
+            s.setSupportMultipleWindows(true);
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            // mesmo "nome" do Chrome do celular (sem a marca "wv" de app), para o site não recusar
+            s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace(" wv)", ")"));
+            CookieManager.getInstance().setAcceptThirdPartyCookies(embed, true);
+            embed.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    Uri u = r.getUrl();
+                    String esquema = u.getScheme() == null ? "" : u.getScheme();
+                    if (!esquema.equals("http") && !esquema.equals("https")) return true; // intent://, market:// de anúncio
+                    if (!r.isForMainFrame() || !embedCarregou) return false;               // redirecionamentos iniciais e iframes: livre
+                    // depois que o player abriu, anúncio não troca a página por outra de outro site
+                    return hostEmbed != null && !hostEmbed.equalsIgnoreCase(u.getHost());
+                }
+                @Override
+                public void onPageFinished(WebView v, String url) {
+                    if (!embedCarregou && url != null && url.startsWith("http")) {
+                        embedCarregou = true;
+                        hostEmbed = Uri.parse(url).getHost();
+                    }
+                }
+            });
+            embed.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public boolean onCreateWindow(WebView v, boolean dialogo, boolean gesto, Message msg) {
+                    return descartarPopup(msg);
+                }
+                @Override
+                public void onShowCustomView(View v, CustomViewCallback cb) {
+                    sairTelaCheia();
+                    telaCheia = v;
+                    telaCheiaCb = cb;
+                    raiz.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    esconderBarras();
+                }
+                @Override
+                public void onHideCustomView() {
+                    sairTelaCheia();
+                }
+            });
+            embed.setFocusable(true);
+            embed.setFocusableInTouchMode(true);
+            raiz.addView(embed, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        sairTelaCheia();
+        embedCarregou = false;
+        hostEmbed = null;
+        embed.setVisibility(View.VISIBLE);
+        embed.onResume();
+        embed.loadUrl(url);
+        embed.requestFocus();
+    }
+
+    private void esconderEmbed() {
+        sairTelaCheia();
+        if (embed == null) return;
+        embed.stopLoading();
+        embed.loadUrl("about:blank"); // para o som/vídeo
+        embed.setVisibility(View.GONE);
+        web.requestFocus();
+    }
+
+    private void sairTelaCheia() {
+        if (telaCheia == null) return;
+        raiz.removeView(telaCheia);
+        telaCheia = null;
+        if (telaCheiaCb != null) { telaCheiaCb.onCustomViewHidden(); telaCheiaCb = null; }
+    }
+
+    private boolean embedAberto() {
+        return embed != null && embed.getVisibility() == View.VISIBLE;
     }
 
     /** true = endereço fora do app (o app roda em file:///android_asset). */
@@ -285,6 +394,18 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Toca uma página de player embed numa tela de navegador dentro do app. */
+        @JavascriptInterface
+        public void abrirEmbed(final String url) {
+            runOnUiThread(() -> mostrarEmbed(url));
+        }
+
+        /** Fecha a tela do player embed. */
+        @JavascriptInterface
+        public void fecharEmbed() {
+            runOnUiThread(MainActivity.this::esconderEmbed);
+        }
+
         /** Abre o link no navegador padrão do aparelho. Sem tela de escolha: o Android usa o app padrão. */
         @JavascriptInterface
         public boolean abrirNavegador(String url) {
@@ -318,8 +439,18 @@ public class MainActivity extends Activity {
     /** Botão Voltar do controle/celular: fecha o player ou volta uma tela (o app decide quando sair). */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+        int tecla = event.getKeyCode();
+        if (embedAberto() && (tecla == KeyEvent.KEYCODE_CHANNEL_UP || tecla == KeyEvent.KEYCODE_CHANNEL_DOWN)) {
+            // Canal +/- troca de canal mesmo com a tela do embed aberta
             if (event.getAction() == KeyEvent.ACTION_UP) {
+                web.evaluateJavascript("window.Player&&Player.trocarCanal(" + (tecla == KeyEvent.KEYCODE_CHANNEL_UP ? -1 : 1) + ")", null);
+            }
+            return true;
+        }
+        if (tecla == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (telaCheia != null) { sairTelaCheia(); return true; } // primeiro sai da tela cheia do vídeo
+                if (embedAberto()) esconderEmbed();
                 web.evaluateJavascript(
                         "(window.Player&&Player.aberto)?Player.fechar():(window.Nav&&Nav.voltar());", null);
             }
@@ -414,12 +545,14 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         web.onPause();
+        if (embed != null) embed.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
+        if (embedAberto()) embed.onResume();
     }
 
     @Override
@@ -427,6 +560,7 @@ public class MainActivity extends Activity {
         if (fimDownload != null) {
             try { unregisterReceiver(fimDownload); } catch (Exception ignorado) { /* já removido */ }
         }
+        if (embed != null) embed.destroy();
         if (web != null) web.destroy();
         super.onDestroy();
     }
