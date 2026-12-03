@@ -35,6 +35,7 @@ import android.view.Gravity;
 import android.graphics.Color;
 import android.content.res.ColorStateList;
 import android.webkit.JsResult;
+import android.webkit.WebResourceResponse;
 import android.webkit.JsPromptResult;
 import android.view.View;
 import android.view.WindowManager;
@@ -222,6 +223,12 @@ public class MainActivity extends Activity {
                     if (!r.isForMainFrame() || !embedCarregou) return false;               // redirecionamentos iniciais e iframes: livre
                     // depois que o player abriu, anúncio não troca a página por outra de outro site
                     return hostEmbed != null && !hostEmbed.equalsIgnoreCase(u.getHost());
+                }
+                // Scripts de redes de pop-up/anúncio: nem chegam a carregar
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                    if (r.isForMainFrame() || !ehRedeDeAnuncio(r.getUrl())) return null;
+                    return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
                 }
                 @Override
                 public void onPageFinished(WebView v, String url) {
@@ -493,6 +500,27 @@ public class MainActivity extends Activity {
 
     private boolean embedAberto() {
         return embed != null && embed.getVisibility() == View.VISIBLE;
+    }
+
+    // Redes de pop-up / anúncio invasivo conhecidas (o app bloqueia só dentro do player embed)
+    private static final String[] REDES_ANUNCIO = {
+            "createlouisville.org", "tagivi.com", "propellerads", "propellerclick", "monetag", "popads.net", "popcash.net",
+            "adsterra", "highperformanceformat.com", "profitablecpmrate", "effectivegatecpm", "displayvertising",
+            "a-ads.com", "adcash", "ad-maven", "admaven", "hilltopads", "clickadu", "exoclick", "exosrv.com", "juicyads",
+            "onclickads", "onclicka", "onclckmn", "galaksion", "richpartners", "pushame", "evadav", "notix.io", "pushground",
+            "rollerads", "popmyads", "adspyglass", "dolohen.com", "acscdn.com", "pemsrv.com", "bvtpk.com", "trafficjunky",
+            "doubleclick.net", "googlesyndication.com", "adnxs.com", "taboola.com", "outbrain.com", "mgid.com", "revcontent"
+    };
+    // Formato típico dessas redes: https://dominio-qualquer/14/0123456789abcdef0123456789abcdef
+    private static final java.util.regex.Pattern CAMINHO_ANUNCIO = java.util.regex.Pattern.compile("^/\\d{1,3}/[0-9a-f]{32}/?$");
+
+    private static boolean ehRedeDeAnuncio(Uri u) {
+        String host = u.getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(java.util.Locale.ROOT);
+        for (String rede : REDES_ANUNCIO) if (host.contains(rede)) return true;
+        String caminho = u.getPath();
+        return caminho != null && CAMINHO_ANUNCIO.matcher(caminho).matches();
     }
 
     /** true = endereço fora do app (o app roda em file:///android_asset). */

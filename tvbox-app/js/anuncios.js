@@ -143,9 +143,12 @@
       if (el.hasAttribute('data-clictv-fechado') || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return;
       const cs = getComputedStyle(el);
       if (cs.position !== 'fixed' && cs.position !== 'absolute') return;
-      if ((parseInt(cs.zIndex, 10) || 0) < 10 || !visivel(el)) return;
+      const z = parseInt(cs.zIndex, 10) || 0;
+      if (z < 10 || !visivel(el)) return;
       const r = el.getBoundingClientRect();
-      if (r.width * r.height < area * 0.2 || ehPlayer(el, area)) return;
+      // banner de anúncio flutuando num canto (z-index altíssimo, fixo, pequeno) também some
+      const bannerFlutuante = cs.position === 'fixed' && z >= 99999 && !ehPlayer(el, area);
+      if (!bannerFlutuante && (r.width * r.height < area * 0.2 || ehPlayer(el, area))) return;
       const botao = [...el.querySelectorAll('button, a, span, div, i, [aria-label]')].find((b) => b.children.length <= 1 && visivel(b) &&
         (TEXTO_FECHAR.test(b.textContent || '') || /close|fechar|dismiss/i.test((b.getAttribute('aria-label') || '') + ' ' + classe(b))));
       if (botao) clicar(botao); // pop-up de anúncio que abrir é descartado pelo app
