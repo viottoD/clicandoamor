@@ -221,6 +221,7 @@ window.Player = (function () {
     pararPreview();
     lista = opts.lista; indice = opts.indice || 0; aoVivo = !!opts.aoVivo; aoFechar = opts.aoFechar || null;
     $('player').classList.remove('oculto');
+    destravar(); $('player').classList.remove('mouse'); $('player-toque').classList.remove('visivel');
     if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(true); // celular: deita a tela
     tocarAtual();
     if (ehToque()) mostrarToque();
@@ -251,6 +252,7 @@ window.Player = (function () {
   }
 
   function teclas(e, ehVoltar) {
+    if (bloqueado) { mostrarTrava(); return true; } // tela bloqueada: ignora teclas e o Voltar
     if (ehVoltar) { fechar(); return true; }
     mostrarInfo();
     if (modoEmbed) {
@@ -369,19 +371,43 @@ window.Player = (function () {
     'pt-ant': () => trocar(-1),
     'pt-prox': () => trocar(1)
   };
+  // ---------- Cadeado (bloqueia toques sem querer) ----------
+  let bloqueado = false, timerTrava = null;
+  function mostrarTrava() {
+    $('player-trava').classList.add('visivel');
+    clearTimeout(timerTrava);
+    timerTrava = setTimeout(() => $('player-trava').classList.remove('visivel'), 2500);
+  }
+  function destravar() {
+    bloqueado = false;
+    clearTimeout(timerTrava);
+    $('player').classList.remove('bloqueado');
+    $('player-trava').classList.add('oculto');
+    $('player-trava').classList.remove('visivel');
+  }
+  function bloquear(sim) {
+    $('player-toque').classList.remove('visivel');
+    if (!sim) { destravar(); mostrarToque(); return; }
+    bloqueado = true;
+    $('player').classList.add('bloqueado');
+    $('player-trava').classList.remove('oculto');
+    mostrarTrava();
+  }
+  acoesToque['pt-bloquear'] = () => bloquear(true);
+
   $('player').addEventListener('click', (e) => {
-    const b = e.target.closest('.pt-btn');
-    if (b && acoesToque[b.id]) { e.stopPropagation(); acoesToque[b.id](); mostrarToque(); return; }
-    if (e.target.closest('#pt-barra')) return;
-    if (ehToque()) {
-      // toque na tela: mostra/esconde os controles
-      if ($('player-toque').classList.contains('visivel')) $('player-toque').classList.remove('visivel');
-      else mostrarToque();
+    if (bloqueado) {
+      // tela bloqueada: só o cadeado responde
+      if (e.target.closest('#pt-desbloquear')) bloquear(false); else mostrarTrava();
       return;
     }
-    if (modoEmbed || modoYt) { mostrarInfo(); return; }
-    // PC com mouse: mostra info e pausa/continua
-    mostrarInfo(); if (video.paused) video.play(); else video.pause();
+    const b = e.target.closest('.pt-btn');
+    if (b && acoesToque[b.id]) { e.stopPropagation(); acoesToque[b.id](); if (!bloqueado) mostrarToque(); return; }
+    if (e.target.closest('#pt-barra')) return;
+    // clique/toque na tela: só mostra/esconde os controles (não pausa)
+    if (!ehToque()) $('player').classList.add('mouse');
+    if ($('player-toque').classList.contains('visivel')) $('player-toque').classList.remove('visivel');
+    else mostrarToque();
   });
 
   // ---------- Pré-visualização (tela Ao Vivo) ----------

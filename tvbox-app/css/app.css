@@ -236,6 +236,17 @@ body.toque #player-msg { top: auto; bottom: 96px; transform: translateX(-50%); m
   padding: 12px max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 #pt-barra { flex: 1; min-width: 0; accent-color: var(--destaque); height: 28px; }
 .pt-aovivo { color: var(--destaque); font-weight: 700; letter-spacing: .04em; }
+/* PC com mouse: clique mostra os mesmos controles do celular */
+#player.mouse #player-toque { display: flex; }
+#player.mouse #player-info { display: none; }
+/* Cadeado: tela bloqueada */
+#player.bloqueado #player-toque { display: none !important; }
+#player-trava { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+#player-trava > * { opacity: 0; transition: opacity .25s; }
+#player-trava.visivel > * { opacity: 1; }
+#pt-desbloquear { width: 72px; height: 72px; background: rgba(229,9,20,.92); }
+#pt-desbloquear svg { width: 32px; height: 32px; }
+.trava-dica { font-size: 14px; background: rgba(0,0,0,.6); padding: 6px 14px; border-radius: 999px; text-align: center; }
 @media (max-width: 560px) { .pt-texto span { display: none; } .pt-texto { padding: 0; width: 44px; } }
 
 /* ---------- TELAS MÉDIAS (tablet / notebook) ---------- */

@@ -102,6 +102,7 @@
       <div class="pt-topo">
         <button class="pt-btn" id="pt-voltar" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
         <div class="pt-titulo"><b id="pt-titulo"></b><small id="pt-sub"></small></div>
+        <button class="pt-btn" id="pt-bloquear" aria-label="Bloquear a tela"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0"/></svg></button>
         <button class="pt-btn pt-texto" id="pt-espelhar" aria-label="Espelhar na TV"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 015.9 20M2 12.05A9 9 0 019.95 20M2 8V6a2 2 0 012-2h16a2 2 0 012 2v12a2 2 0 01-2 2h-6"/><path d="M2 20h.01"/></svg><span>Espelhar na TV</span></button>
         <button class="pt-btn pt-texto oculto" id="pt-externo" aria-label="Abrir em outro app"><svg viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h5"/></svg><span>Outro app</span></button>
       </div>
@@ -118,6 +119,11 @@
         <span id="pt-total"></span>
         <span class="pt-aovivo oculto" id="pt-aovivo">● AO VIVO</span>
       </div>
+    </div>
+    <!-- Tela bloqueada: cobre tudo para evitar toques sem querer -->
+    <div id="player-trava" class="oculto">
+      <button class="pt-btn grande" id="pt-desbloquear" aria-label="Desbloquear a tela"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></button>
+      <span class="trava-dica">Tela bloqueada · toque no cadeado para desbloquear</span>
     </div>
     <div id="player-msg" class="oculto"></div>
     <div id="player-carregando" class="oculto"><div class="spinner"></div></div>
