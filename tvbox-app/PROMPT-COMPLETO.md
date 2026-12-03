@@ -47,7 +47,7 @@ Pedidos desta conversa (texto do usuário, na ordem):
    `https://reidosembeds.lat/api/channels`, `https://embedtv.my/api/channels`.
    Faça a mesma coisa para os filmes e séries. `https://embedtv.my/api/epg_all` — adicione o EPG também.
    API filme `https://vidsrc.mov/embed/movie/{id}` · API série `https://vidsrc.mov/embed/tv/{id}/{season}/{ep}` ·
-   API TMDB `0682607397d5628660b307d20446a1dd`"
+   API TMDB `<sua chave do TMDB>`"
 10. "Filmes e séries estão aparecendo muito popup durante os filmes"
 
 ---
@@ -99,7 +99,8 @@ LINKS PADRÃO DE FÁBRICA (js/app.js, FONTES_PADRAO):
 - Filmes: https://vidsrc.mov/embed/movie/{id}
 - Séries: https://vidsrc.mov/embed/tv/{id}/{season}/{ep}
 - EPG: https://embedtv.my/api/epg_all
-- TMDB: chave padrão 0682607397d5628660b307d20446a1dd (em Ajustes dá para salvar outra).
+- TMDB: chave padrão <SUA_CHAVE_TMDB> em js/tmdb.js (CHAVE_PADRAO); em Ajustes dá para salvar outra.
+  (Gere uma chave gratuita em themoviedb.org → Configurações → API e coloque no lugar.)
 - Migração: quem já tinha Ajustes salvos recebe os padrões nos campos vazios (ou com o link antigo), uma vez só.
 
 TROCA AUTOMÁTICA ENTRE LINKS (TV):
