@@ -101,8 +101,8 @@ shorts, lista (`playlist?list=`) e o ao vivo atual de um canal (`youtube.com/cha
 
 - **No site/navegador:** toca dentro do ClicTV, com os controles do próprio YouTube. No controle remoto:
   OK pausa, ◀ ▶ voltam/avançam 10s, ▲ ▼ trocam de canal.
-- **No APK:** abre no app oficial do YouTube (o YouTube costuma bloquear vídeos embutidos em apps
-  instalados por fora da loja). Ao sair do YouTube, você volta para o ClicTV.
+- **No APK:** abre no navegador interno do player, sem sair do ClicTV (o YouTube costuma bloquear
+  vídeos embutidos em apps instalados por fora da loja, e assim isso não acontece).
 
 **Para mudar as opções** (autoplay, legendas, idioma, mudo, repetir, abrir no app ou dentro do ClicTV),
 abra `js/youtube.js`: o bloco **CONFIGURAÇÃO DO YOUTUBE** fica logo no começo do arquivo, com cada opção
@@ -123,11 +123,14 @@ filmes e séries pelo nome. Campos que você já preencheu não são trocados, e
 | `js/navegacao.js` | Navegação pelo controle remoto |
 | `js/player.js` | Player (HLS via `vendor/hls.min.js`, MP4 nativo) |
 | `js/m3u.js` | Leitor de listas M3U |
-| `js/epg.js` | Guia de programação (XMLTV) |
+| `js/epg.js` | Guia de programação (XMLTV ou JSON) |
+| `js/catalogo.js` | Catálogo de filmes e séries pelo TMDB, tocando pelo link-modelo com `{id}` |
+| `js/anuncios.js` | Roda dentro da página do player embed (APK): anúncio, pop-ups e play automático |
 | `js/fontes.js` | Lê os links de Ajustes (M3U ou JSON) e separa em TV, Filmes e Séries |
 | `js/tmdb.js` | Capas e sinopses automáticas pelo TMDB |
 | `servidor.js` | Back-end: serve o app e salva o painel admin |
 | `admin.html` | Painel para colar os links |
+| `PROMPT-COMPLETO.md` | Tudo para recriar o app do zero: pedidos, prompt mestre e detalhes técnicos |
 
 ## APK (TV box)
 
