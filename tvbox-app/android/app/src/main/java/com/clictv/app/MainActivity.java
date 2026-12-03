@@ -18,6 +18,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Message;
+import android.os.SystemClock;
+import android.media.AudioManager;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
@@ -50,6 +54,9 @@ public class MainActivity extends Activity {
     private boolean embedCarregou;
     private View telaCheia;              // vídeo em tela cheia pedido pelo player embed
     private WebChromeClient.CustomViewCallback telaCheiaCb;
+    private String scriptAnuncios;                                        // js/anuncios.js
+    private final java.util.HashMap<String, Long> anuncios = new java.util.HashMap<>(); // partes da página com anúncio passando
+    private boolean somCortado;
     private boolean ehTv;
     private ValueCallback<Uri[]> arquivoEscolhido;
     private static final int PEDIDO_ARQUIVO = 7;
@@ -182,6 +189,14 @@ public class MainActivity extends Activity {
             // mesmo "nome" do Chrome do celular (sem a marca "wv" de app), para o site não recusar
             s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace(" wv)", ")"));
             CookieManager.getInstance().setAcceptThirdPartyCookies(embed, true);
+            // Anúncio de vídeo: tela preta, sem som e só o botão Pular (ver js/anuncios.js)
+            embed.addJavascriptInterface(new PonteAnuncio(), "ClicTVAds");
+            scriptAnuncios = lerAsset("www/js/anuncios.js");
+            if (scriptAnuncios != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                // roda em todas as partes da página, inclusive iframes do anúncio
+                WebViewCompat.addDocumentStartJavaScript(embed, scriptAnuncios, java.util.Collections.singleton("*"));
+                scriptAnuncios = null; // já instalado; não precisa do plano B
+            }
             embed.setWebViewClient(new WebViewClient() {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -194,6 +209,7 @@ public class MainActivity extends Activity {
                 }
                 @Override
                 public void onPageFinished(WebView v, String url) {
+                    if (scriptAnuncios != null) v.evaluateJavascript(scriptAnuncios, null); // WebView antigo: só a página principal
                     if (!embedCarregou && url != null && url.startsWith("http")) {
                         embedCarregou = true;
                         hostEmbed = Uri.parse(url).getHost();
@@ -223,6 +239,10 @@ public class MainActivity extends Activity {
             raiz.addView(embed, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         sairTelaCheia();
+        anuncios.clear();
+        atualizarSom();
+        embed.removeCallbacks(vigiaAnuncios);
+        embed.postDelayed(vigiaAnuncios, 1000);
         embedCarregou = false;
         hostEmbed = null;
         embed.setVisibility(View.VISIBLE);
@@ -235,6 +255,9 @@ public class MainActivity extends Activity {
         sairTelaCheia();
         if (embed == null) return;
         embed.stopLoading();
+        embed.removeCallbacks(vigiaAnuncios);
+        anuncios.clear();
+        atualizarSom();
         embed.loadUrl("about:blank"); // para o som/vídeo
         embed.setVisibility(View.GONE);
         web.requestFocus();
@@ -245,6 +268,71 @@ public class MainActivity extends Activity {
         raiz.removeView(telaCheia);
         telaCheia = null;
         if (telaCheiaCb != null) { telaCheiaCb.onCustomViewHidden(); telaCheiaCb = null; }
+    }
+
+    /** Recebe dos scripts da página: anúncio passando (true) ou acabou (false). */
+    private class PonteAnuncio {
+        @JavascriptInterface
+        public void anuncio(final String id, final boolean ativo) {
+            runOnUiThread(() -> {
+                if (id == null) return;
+                if (ativo) anuncios.put(id, SystemClock.uptimeMillis());
+                else anuncios.remove(id);
+                atualizarSom();
+            });
+        }
+    }
+
+    // Parte da página que sumiu sem avisar (iframe removido): esquece depois de 3s sem sinal
+    private final Runnable vigiaAnuncios = new Runnable() {
+        @Override public void run() {
+            long agora = SystemClock.uptimeMillis();
+            java.util.Iterator<Long> it = anuncios.values().iterator();
+            while (it.hasNext()) if (agora - it.next() > 3000) it.remove();
+            atualizarSom();
+            if (embedAberto()) embed.postDelayed(this, 1000);
+        }
+    };
+
+    /** Corta o som do aparelho enquanto houver anúncio passando no player embed; devolve quando acaba. */
+    private void atualizarSom() {
+        boolean cortar = embedAberto() && !anuncios.isEmpty();
+        if (cortar == somCortado) return;
+        somCortado = cortar;
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, cortar ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0);
+            } else {
+                am.setStreamMute(AudioManager.STREAM_MUSIC, cortar);
+            }
+        } catch (Exception e) { /* aparelho sem controle de volume */ }
+    }
+
+    /** Devolve o som (app foi para segundo plano ou fechou com anúncio passando). */
+    private void restaurarSom() {
+        anuncios.clear();
+        if (!somCortado) return;
+        somCortado = false;
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+            else am.setStreamMute(AudioManager.STREAM_MUSIC, false);
+        } catch (Exception e) { /* sem controle de volume */ }
+    }
+
+    private String lerAsset(String caminho) {
+        try (java.io.InputStream in = getAssets().open(caminho)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private boolean embedAberto() {
@@ -546,6 +634,7 @@ public class MainActivity extends Activity {
         super.onPause();
         web.onPause();
         if (embed != null) embed.onPause();
+        restaurarSom();
     }
 
     @Override
@@ -560,6 +649,7 @@ public class MainActivity extends Activity {
         if (fimDownload != null) {
             try { unregisterReceiver(fimDownload); } catch (Exception ignorado) { /* já removido */ }
         }
+        restaurarSom();
         if (embed != null) embed.destroy();
         if (web != null) web.destroy();
         super.onDestroy();

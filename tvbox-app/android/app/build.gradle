@@ -60,4 +60,8 @@ android {
     }
 }
 
+dependencies {
+    implementation 'androidx.webkit:webkit:1.8.0' // injeta js/anuncios.js também nos iframes de anúncio
+}
+
 tasks.named('preBuild') { dependsOn copiarSite }
