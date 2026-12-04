@@ -17,14 +17,14 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; background: var(--bg); color: var(--texto); font-family: "Segoe UI", system-ui, Roboto, Arial, sans-serif; overflow: hidden; -webkit-font-smoothing: antialiased; }
+html, body { height: 100%; background: var(--bg); color: var(--texto); font-family: "Segoe UI", system-ui, Roboto, Arial, sans-serif; overflow: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
 input { font: inherit; }
 svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .oculto { display: none !important; }
 
 /* ---------- FOCO (controle remoto) ---------- */
-.focusable { outline: none; transition: transform .15s ease, box-shadow .15s, background .15s, color .15s; }
+.focusable { outline: none; }
 .focusable.focado { box-shadow: 0 0 0 3px var(--foco); z-index: 2; }
 
 /* ---------- MENU NO TOPO ---------- */
@@ -78,14 +78,14 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .btn-sec { background: rgba(255,255,255,.18); color: #fff; }
 .btn-primario { background: var(--destaque); color: #fff; }
 .btn-ghost { color: var(--texto2); border: 1px solid var(--linha); }
-.btn.focado { transform: scale(1.06); }
+.btn.focado { outline: 3px solid #fff; outline-offset: 2px; }
 
 /* ---------- FILEIRAS ---------- */
 .fileiras { position: relative; z-index: 3; margin-top: -40px; }
 .fileira { margin-bottom: 30px; }
 .fileira-titulo { font-size: 21px; font-weight: 750; letter-spacing: -.02em; padding: 0 var(--lado) 10px; }
 .tela:not(#tela-inicio) .fileira-titulo { padding-left: 0; }
-.trilho { display: flex; gap: 14px; overflow-x: auto; padding: 8px var(--lado) 18px; scrollbar-width: none; scroll-behavior: smooth; }
+.trilho { display: flex; gap: 14px; overflow-x: auto; padding: 8px var(--lado) 18px; scrollbar-width: none; }
 .tela:not(#tela-inicio) .trilho { padding-left: 4px; padding-right: 4px; }
 .trilho::-webkit-scrollbar { display: none; }
 
@@ -100,8 +100,9 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .card .sub { font-size: 13px; color: var(--texto2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .barra { height: 4px; background: rgba(255,255,255,.2); position: absolute; left: 0; right: 0; bottom: 0; }
 .card .barra i { display: block; height: 100%; background: var(--destaque); }
-.card.focado { transform: scale(1.08); box-shadow: none; z-index: 5; }
-.card.focado .capa { border-color: #fff; box-shadow: 0 0 0 3px #fff, 0 12px 40px rgba(0,0,0,.6); }
+.card .capa img.logo-canal { width: 72%; height: 72%; object-fit: contain; pointer-events: none; }
+.card.focado { z-index: 5; }
+.card.focado .capa { border-color: #fff; outline: 3px solid #fff; outline-offset: 2px; }
 .card.largo { width: 270px; }
 .card.largo .capa { aspect-ratio: 16/9; background: #1e1e28 center/55% no-repeat; }
 
@@ -309,7 +310,7 @@ body.toque #player-msg { top: auto; bottom: 96px; transform: translateX(-50%); m
   .card .nome { font-size: 13px; }
   .card .sub { font-size: 11.5px; }
   .card.focado { transform: none; }
-  .card.focado .capa { box-shadow: 0 0 0 2px #fff; }
+  .card.focado .capa { outline: 2px solid #fff; outline-offset: 1px; }
   .grade { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 10px; }
   .grade-canais { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }

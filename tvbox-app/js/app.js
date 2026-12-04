@@ -291,10 +291,12 @@ window.App = (function () {
   function cardVod(item) {
     const semLink = item.tipo === 'filme' && !Player.linkValido(item.url);
     const pct = item.tipo === 'filme' ? progresso.pct(item.id) : 0;
-    const fundo = item.capa ? ` style="background-image:url('${urlCss(item.capa)}')"` : '';
     const sub = [item.ano, item.genero].filter(Boolean).join(' · ') || (item.tipo === 'serie' ? 'Série' : 'Filme');
+    const capa = item.capa
+      ? `<img alt="" decoding="async" loading="lazy" src="${esc(item.capa)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`
+      : `<span>${esc(item.titulo)}</span>`;
     return `<button class="card focusable" data-abrir="${esc(item.id)}">
-      <div class="capa"${fundo}>${item.capa ? '' : `<span>${esc(item.titulo)}</span>`}
+      <div class="capa">${capa}
         ${semLink ? '<div class="selo aviso">sem link</div>' : ''}
         ${pct ? `<div class="barra"><i style="width:${pct}%"></i></div>` : ''}</div>
       <div class="info"><div class="nome">${esc(item.titulo)}</div><div class="sub">${esc(sub)}</div></div>
@@ -302,12 +304,40 @@ window.App = (function () {
   }
 
   function cardCanal(c) {
-    const fundo = c.logo ? ` style="background-image:url('${urlCss(c.logo)}')"` : '';
+    const meio = c.logo
+      ? `<img class="logo-canal" alt="" decoding="async" loading="lazy" src="${esc(c.logo)}">`
+      : `<span>${esc(c.nome)}</span>`;
     return `<button class="card largo focusable" data-canal="${esc(c.id)}">
-      <div class="capa"${fundo}>${c.logo ? '' : `<span>${esc(c.nome)}</span>`}
+      <div class="capa">${meio}
         <div class="selo${Player.linkValido(c.url) ? '' : ' aviso'}">${Player.linkValido(c.url) ? 'ao vivo' : 'sem link'}</div></div>
       <div class="info"><div class="nome">${c.numero ? esc(c.numero) + ' · ' : ''}${esc(c.nome)}</div><div class="sub">${esc(textoGuia(c) || c.categoria)}</div></div>
     </button>`;
+  }
+
+  // A TV box trava se desenhar centenas de cartões. Mostra um lote e o resto no "Ver mais".
+  const LOTE = 36;
+  function gradeEmLotes(el, itens, desenhar) {
+    if (!el) return;
+    let n = 0;
+    const pintar = (qtd, focarIndice) => {
+      n = Math.min(itens.length, qtd);
+      const mais = n < itens.length
+        ? `<button class="card largo focusable" data-mais="1"><div class="capa"><span>Ver mais</span></div><div class="info"><div class="nome">+ ${itens.length - n}</div></div></button>`
+        : '';
+      el.innerHTML = (itens.length ? itens.slice(0, n).map(desenhar).join('') + mais : '')
+        || '<div class="vazio">Nada por aqui.</div>';
+      if (focarIndice != null) {
+        const alvo = el.querySelectorAll('.focusable')[focarIndice];
+        if (alvo) Nav.focar(alvo);
+      }
+    };
+    pintar(LOTE);
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-mais]');
+      if (!b) return;
+      e.stopPropagation();
+      pintar(n + LOTE, n);
+    };
   }
 
   function fileira(titulo, html) {
@@ -326,7 +356,7 @@ window.App = (function () {
         .filter((v, i, arr) => arr.indexOf(v) === i && !v.id.startsWith('c:'));
       const minhaLista = favoritos.todos().map((id) => porId[id]).filter((i) => i && !i.id.startsWith('c:'));
       const fundo = destaque && (destaque.fundo || destaque.capa);
-      const catsInicio = dados.aoVivo.filter((c) => c.canais && c.canais.length).slice(0, 4);
+      const catsInicio = dados.aoVivo.filter((c) => c.canais && c.canais.length).slice(0, 2);
       return `
         <section class="hero"${destaque ? ` data-id="${esc(destaque.id)}"` : ''}>
           <div class="hero-bg"${fundo ? ` style="background-image:linear-gradient(rgba(11,11,15,.35),rgba(11,11,15,.35)),url('${urlCss(fundo)}')"` : ''}></div>
@@ -345,9 +375,9 @@ window.App = (function () {
         <div class="fileiras">
           ${fileira('Continuar assistindo', continuar.map(cardVod).join(''))}
           ${fileira('Minha lista', minhaLista.map(cardVod).join(''))}
-          ${catsInicio.map((c) => fileira('Canais · ' + c.categoria, c.canais.slice(0, 20).map(cardCanal).join(''))).join('')}
-          ${fileira('Filmes', dados.filmes.slice(0, 24).map(cardVod).join(''))}
-          ${fileira('Séries', dados.series.slice(0, 24).map(cardVod).join(''))}
+          ${catsInicio.map((c) => fileira('Canais · ' + c.categoria, c.canais.slice(0, 12).map(cardCanal).join(''))).join('')}
+          ${fileira('Filmes', dados.filmes.slice(0, 12).map(cardVod).join(''))}
+          ${fileira('Séries', dados.series.slice(0, 12).map(cardVod).join(''))}
         </div>`;
     },
 
@@ -370,13 +400,13 @@ window.App = (function () {
           <button class="chip focusable ativo" data-genero="">Todos</button>
           ${generos.map((g) => `<button class="chip focusable" data-genero="${esc(g)}">${esc(g)}</button>`).join('')}
         </div>
-        <div class="grade" id="grade-filmes">${dados.filmes.map(cardVod).join('') || vazioLinks('filme')}</div>`;
+        <div class="grade" id="grade-filmes"></div>`;
     },
 
     series() {
       return `<h1 class="titulo-secao">Séries</h1>
         <p class="sub-secao">${dados.series.length} séries na sua biblioteca</p>
-        <div class="grade">${dados.series.map(cardVod).join('') || vazioLinks('série')}</div>`;
+        <div class="grade" id="grade-series"></div>`;
     },
 
     favoritos() {
@@ -510,6 +540,7 @@ window.App = (function () {
     if (nome === 'busca') ligarBusca();
     if (nome === 'config') ligarConfig();
     if (nome === 'filmes') ligarGeneros();
+    if (nome === 'series') gradeEmLotes($('#grade-series'), dados.series, cardVod);
     if (opts.focarConteudo !== false && nome !== 'aovivo') setTimeout(() => Nav.primeiro('#tela-' + nome + ' .focusable'), 30);
   }
 
@@ -519,7 +550,8 @@ window.App = (function () {
     const cats = [{ categoria: 'Todos', canais }, { categoria: 'Minha lista', canais: canais.filter((c) => favoritos.tem(c.id)) }, ...dados.aoVivo];
     const elCats = $('#lv-cats');
     elCats.innerHTML = cats.map((c, i) => `<button class="cat focusable" data-cat="${i}"><span>${esc(c.categoria)}</span><span class="n">${c.canais.length}</span></button>`).join('');
-    const selecionar = (i) => {
+    let timerCat = null;
+    const selecionar = (i, ja) => {
       catAtual = cats[i];
       $$('.cat', elCats).forEach((b) => b.classList.toggle('ativo', +b.dataset.cat === i));
       $('#lv-titulo').textContent = catAtual.categoria;
@@ -527,10 +559,23 @@ window.App = (function () {
       $('#lv-sub').textContent = n + (n === 1 ? ' canal' : ' canais') + (document.body.classList.contains('toque')
         ? ' · toque para assistir'
         : ' · OK para assistir · ▲▼ troca de canal no player');
-      $('#lv-canais').innerHTML = catAtual.canais.map(cardCanal).join('') || '<div class="vazio">Nenhum canal aqui. Use o botão <b>+</b> para adicionar.</div>';
+      gradeEmLotes($('#lv-canais'), catAtual.canais, cardCanal);
+      if (ja) { /* a grade acabou de nascer; o foco fica na categoria */ }
     };
-    elCats.addEventListener('foco', (e) => { const b = e.target.closest('[data-cat]'); if (b) selecionar(+b.dataset.cat); });
-    elCats.addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { selecionar(+b.dataset.cat); Nav.primeiro('#lv-canais .focusable'); } });
+    elCats.addEventListener('foco', (e) => {
+      const b = e.target.closest('[data-cat]');
+      if (!b) return;
+      // Passar rápido pelas categorias não redesenha a grade a cada seta.
+      clearTimeout(timerCat);
+      timerCat = setTimeout(() => selecionar(+b.dataset.cat), 180);
+    });
+    elCats.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cat]');
+      if (!b) return;
+      clearTimeout(timerCat);
+      selecionar(+b.dataset.cat);
+      Nav.primeiro('#lv-canais .focusable');
+    });
 
     let ini = 0;
     if (canalId && porId[canalId]) ini = Math.max(0, cats.findIndex((x) => x.categoria === porId[canalId].categoria));
@@ -706,11 +751,16 @@ window.App = (function () {
   }
 
   function ligarGeneros() {
+    const pintar = (g) => {
+      const lista = dados.filmes.filter((f) => !g || f.genero === g);
+      gradeEmLotes($('#grade-filmes'), lista, cardVod);
+      if (!lista.length) $('#grade-filmes').innerHTML = vazioLinks('filme');
+    };
+    pintar('');
     $('#generos').addEventListener('click', (e) => {
       const b = e.target.closest('[data-genero]'); if (!b) return;
       $$('#generos .chip').forEach((c) => c.classList.toggle('ativo', c === b));
-      const g = b.dataset.genero;
-      $('#grade-filmes').innerHTML = dados.filmes.filter((f) => !g || f.genero === g).map(cardVod).join('');
+      pintar(b.dataset.genero);
     });
   }
 

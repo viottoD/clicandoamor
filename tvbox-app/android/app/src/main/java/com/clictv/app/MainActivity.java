@@ -111,6 +111,8 @@ public class MainActivity extends Activity {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); // aceita links http://
         }
         s.setUserAgentString(s.getUserAgentString() + " ClicTV/1.0");
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setRenderPriority(WebSettings.RenderPriority.HIGH);
         // Players embed com anúncio: muitos só liberam o vídeo depois de abrir um pop-up.
         // Deixa o pop-up "abrir" (é descartado em onCreateWindow), assim o player destrava.
         s.setJavaScriptCanOpenWindowsAutomatically(true);
