@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090c16">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="ClicTV — canais ao vivo, filmes e séries na sua TV, no controle remoto.">
+  <title>ClicTV</title>
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- MENU NO TOPO -->
+  <nav class="topnav" id="topnav">
+    <div class="logo"><img class="logo-marca" src="img/logo.svg" alt="" width="36" height="36" decoding="async"><span class="logo-txt">clic<b>tv</b></span></div>
+    <div class="nav-links">
+      <button class="nav-link menu-item focusable" data-tela="inicio"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"/></svg><span>Início</span></button>
+      <button class="nav-link menu-item focusable" data-tela="aovivo"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 3l4 4 4-4"/></svg><span>Canais</span></button>
+      <button class="nav-link menu-item focusable" data-tela="filmes"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3V9z"/></svg><span>Filmes</span></button>
+      <button class="nav-link menu-item focusable" data-tela="series"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg><span>Séries</span></button>
+      <button class="nav-link menu-item focusable" data-tela="favoritos"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3z"/></svg><span>Minha lista</span></button>
+    </div>
+    <div class="nav-right">
+      <button class="btn-icon menu-item focusable" data-tela="busca" title="Buscar">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      </button>
+      <button class="btn-icon focusable" id="btn-add" title="Adicionar link">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="btn-icon menu-item focusable" data-tela="config" title="Ajustes">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+      </button>
+      <span class="relogio" id="relogio">--:--</span>
+    </div>
+  </nav>
+
+  <!-- TELAS -->
+  <main id="conteudo">
+    <section class="tela" id="tela-inicio"></section>
+    <section class="tela" id="tela-aovivo"></section>
+    <section class="tela" id="tela-filmes"></section>
+    <section class="tela" id="tela-series"></section>
+    <section class="tela" id="tela-favoritos"></section>
+    <section class="tela" id="tela-busca"></section>
+    <section class="tela" id="tela-config"></section>
+    <section class="tela" id="tela-detalhe"></section>
+  </main>
+
+  <!-- JANELA: ADICIONAR LINK -->
+  <div class="modal-fundo oculto" id="modal-add">
+    <div class="modal">
+      <div class="modal-topo"><h3>Adicionar link</h3><button class="btn-icon focusable" data-fechar-modal>✕</button></div>
+      <div class="modal-corpo">
+        <div class="tipos" id="add-tipos">
+          <button class="chip focusable ativo" data-tipo="canal">Canal</button>
+          <button class="chip focusable" data-tipo="filme">Filme</button>
+          <button class="chip focusable" data-tipo="episodio">Episódio de série</button>
+        </div>
+        <label>Nome<input class="campo focusable" id="add-nome" placeholder="Ex.: Meu canal"></label>
+        <label>Link do vídeo (.m3u8, .mp4, YouTube ou embed)<input class="campo focusable" id="add-url" placeholder="https://..."></label>
+        <label>Imagem (logo ou capa, opcional)<input class="campo focusable" id="add-img" placeholder="https://..."></label>
+        <label id="add-cat-l">Categoria<input class="campo focusable" id="add-cat" placeholder="Ex.: Notícias"></label>
+        <div class="linha oculto" id="add-ep">
+          <label>Série<input class="campo focusable" id="add-serie" placeholder="Nome da série"></label>
+          <label>Temporada<input class="campo focusable" id="add-temp" inputmode="numeric" value="1"></label>
+          <label>Episódio<input class="campo focusable" id="add-epn" inputmode="numeric" value="1"></label>
+        </div>
+      </div>
+      <div class="modal-acoes">
+        <button class="btn btn-ghost focusable" data-fechar-modal>Cancelar</button>
+        <button class="btn btn-primario focusable" id="add-salvar">Adicionar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JANELA: ATUALIZAÇÃO DO APP (js/atualizacao.js) -->
+  <div class="modal-fundo oculto" id="modal-atualizar">
+    <div class="modal">
+      <div class="modal-topo"><h3>Atualização do ClicTV</h3></div>
+      <div class="modal-corpo">
+        <p id="atu-texto"></p>
+        <div class="pi-barra oculto" id="atu-barra"><div id="atu-progresso"></div></div>
+      </div>
+      <div class="modal-acoes">
+        <button class="btn btn-ghost focusable" id="atu-depois" data-fechar-modal>Depois</button>
+        <button class="btn btn-primario focusable" id="atu-ok">Atualizar agora</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLAYER EM TELA CHEIA -->
+  <div id="player" class="oculto">
+    <video id="video" playsinline></video>
+    <div id="player-yt" class="oculto"></div>
+    <div id="player-embed" class="oculto"></div>
+    <div id="player-info">
+      <div class="pi-titulo" id="pi-titulo"></div>
+      <div class="pi-sub" id="pi-sub"></div>
+      <div class="pi-barra"><div id="pi-progresso"></div></div>
+      <div class="pi-tempo" id="pi-tempo"></div>
+      <div class="pi-dica">OK: pausar · ◀ ▶: voltar/avançar 10s · ▲ ▼: próximo/anterior · Voltar: sair</div>
+    </div>
+    <!-- Controles de toque (celular/tablet) -->
+    <div id="player-toque">
+      <div class="pt-topo">
+        <button class="pt-btn" id="pt-voltar" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <div class="pt-titulo"><b id="pt-titulo"></b><small id="pt-sub"></small></div>
+        <button class="pt-btn" id="pt-bloquear" aria-label="Bloquear a tela"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0"/></svg></button>
+        <button class="pt-btn pt-texto" id="pt-espelhar" aria-label="Espelhar na TV"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 015.9 20M2 12.05A9 9 0 019.95 20M2 8V6a2 2 0 012-2h16a2 2 0 012 2v12a2 2 0 01-2 2h-6"/><path d="M2 20h.01"/></svg><span>Espelhar na TV</span></button>
+        <button class="pt-btn pt-texto" id="pt-navegador" aria-label="Abrir no navegador"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg><span>Navegador</span></button>
+        <button class="pt-btn pt-texto oculto" id="pt-externo" aria-label="Abrir em outro app"><svg viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h5"/></svg><span>Outro app</span></button>
+      </div>
+      <div class="pt-meio">
+        <button class="pt-btn grande" id="pt-ant" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6l-9 6 9 6V6z"/></svg></button>
+        <button class="pt-btn grande" id="pt-menos" aria-label="Voltar 10 segundos">−10</button>
+        <button class="pt-btn grande" id="pt-play" aria-label="Pausar"><svg viewBox="0 0 24 24" id="pt-ico-pausa"><path d="M8 5v14M16 5v14"/></svg><svg viewBox="0 0 24 24" id="pt-ico-play" class="oculto"><path d="M7 4l13 8-13 8V4z"/></svg></button>
+        <button class="pt-btn grande" id="pt-mais" aria-label="Avançar 10 segundos">+10</button>
+        <button class="pt-btn grande" id="pt-prox" aria-label="Próximo"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6V6z"/></svg></button>
+      </div>
+      <div class="pt-base">
+        <span id="pt-atual">0:00</span>
+        <input type="range" id="pt-barra" min="0" max="1000" value="0" aria-label="Posição do vídeo">
+        <span id="pt-total"></span>
+        <span class="pt-aovivo oculto" id="pt-aovivo">● AO VIVO</span>
+      </div>
+    </div>
+    <!-- Tela bloqueada: cobre tudo para evitar toques sem querer -->
+    <div id="player-trava" class="oculto">
+      <button class="pt-btn grande" id="pt-desbloquear" aria-label="Desbloquear a tela"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></button>
+      <span class="trava-dica">Tela bloqueada · segure o cadeado para desbloquear</span>
+    </div>
+    <div id="player-msg" class="oculto"></div>
+    <div id="player-carregando" class="oculto"><div class="spinner"></div></div>
+  </div>
+
+  <div id="toast" class="oculto"></div>
+
+  <!-- hls.js (400 KB) é carregado em paralelo, sem travar a abertura (js/app.js → carregarHls). -->
+  <script src="js/m3u.js" defer></script>
+  <script src="js/navegacao.js" defer></script>
+  <script src="js/youtube.js" defer></script>
+  <script src="js/player.js" defer></script>
+  <script src="js/tmdb.js" defer></script>
+  <script src="js/omdb.js" defer></script>
+  <script src="js/catalogo.js" defer></script>
+  <script src="js/fontes.js" defer></script>
+  <script src="js/epg.js" defer></script>
+  <script src="js/atualizacao.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

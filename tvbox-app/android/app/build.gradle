@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application'
+}
+
+// O site (index.html, css, js, vendor, dados) é copiado para dentro do APK a cada build.
+def pastaSite = rootProject.file('..')
+def assetsGerados = layout.buildDirectory.dir('assets-site')
+
+def copiarSite = tasks.register('copiarSite', Sync) {
+    from(pastaSite) {
+        include 'index.html', 'css/**', 'js/**', 'vendor/**', 'dados/**'
+    }
+    into(assetsGerados.map { it.dir('www') })
+}
+
+android {
+    namespace 'com.clictv.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.clictv.app'
+        minSdk 21
+        targetSdk 34
+        versionCode((project.findProperty('versionCode') ?: '1') as int)
+        versionName "1.0.${project.findProperty('versionCode') ?: '1'}"
+    }
+
+    // Assinatura: se o GitHub tiver os segredos CLICTV_KEYSTORE_* configurados, usa a sua chave fixa
+    // (versões novas instalam por cima e mantêm os links salvos). Sem eles, usa a chave de teste do Android.
+    // A chave NUNCA fica no repositório.
+    def arquivoChave = System.getenv('CLICTV_KEYSTORE_FILE')
+    def temChave = arquivoChave && file(arquivoChave).exists()
+    signingConfigs {
+        if (temChave) {
+            clictv {
+                storeFile file(arquivoChave)
+                storePassword System.getenv('CLICTV_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CLICTV_KEY_ALIAS') ?: 'clictv'
+                keyPassword System.getenv('CLICTV_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig temChave ? signingConfigs.clictv : signingConfigs.debug
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += [assetsGerados.get().asFile]
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.8.0' // injeta js/anuncios.js também nos iframes de anúncio
+}
+
+tasks.named('preBuild') { dependsOn copiarSite }

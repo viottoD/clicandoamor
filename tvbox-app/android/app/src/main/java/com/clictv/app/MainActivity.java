@@ -1,0 +1,843 @@
+package com.clictv.app;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.DownloadManager;
+import android.app.UiModeManager;
+import android.content.BroadcastReceiver;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.database.Cursor;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Message;
+import android.os.SystemClock;
+import android.media.AudioManager;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import android.provider.Settings;
+import android.view.KeyEvent;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Button;
+import android.view.Gravity;
+import android.graphics.Color;
+import android.content.res.ColorStateList;
+import android.webkit.JsResult;
+import android.webkit.WebResourceResponse;
+import android.webkit.JsPromptResult;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+/**
+ * ClicTV: abre o app (pasta www dentro do APK) em tela cheia.
+ * Como o app roda a partir de arquivos locais, o Android permite ler listas e vídeos
+ * de qualquer servidor, sem o bloqueio (CORS) que existe no navegador.
+ *
+ * Orientação: na TV box fica sempre deitado; no celular/tablet gira livremente
+ * (respeitando a trava de rotação) e deita sozinho enquanto um vídeo está tocando.
+ */
+public class MainActivity extends Activity {
+
+    private WebView web;
+    private FrameLayout raiz;
+    private WebView embed;               // tela do player embed (navegador dentro do app)
+    private String hostEmbed;
+    private boolean embedCarregou;
+    private View telaCheia;              // vídeo em tela cheia pedido pelo player embed
+    private WebChromeClient.CustomViewCallback telaCheiaCb;
+    private String scriptAnuncios;                                        // js/anuncios.js
+    private final java.util.HashMap<String, Long> anuncios = new java.util.HashMap<>(); // partes da página com anúncio passando
+    private boolean somCortado;
+    private boolean esperandoConteudo;   // tela de carregando desde que o canal abre, até o vídeo começar
+    private long abriuEm, anuncioAcabouEm;
+    private final java.util.HashSet<String> pularPronto = new java.util.HashSet<>(); // partes com botão Pular ativo
+    private volatile int pedidosPular;            // vezes que o usuário apertou "Pular anúncio" na tela de carregando
+    private View telaCarregando;         // arte "Carregando a tela" por cima do anúncio
+    private Button botaoPular;
+    private long prontoDesde;
+    private boolean ehTv;
+    private ValueCallback<Uri[]> arquivoEscolhido;
+    private static final int PEDIDO_ARQUIVO = 7;
+    private long downloadAtualizacao = -1;
+    private BroadcastReceiver fimDownload;
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        ehTv = detectarTv();
+        setRequestedOrientation(ehTv
+                ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        web = new WebView(this);
+        web.setBackgroundColor(0xFF0B0B0F);
+        raiz = new FrameLayout(this);
+        raiz.setBackgroundColor(0xFF000000);
+        raiz.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(raiz);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true); // players em iframe que dependem de cookie
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);          // guarda links, favoritos e progresso no aparelho
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(true);
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setAllowUniversalAccessFromFileURLs(true); // libera listas/vídeos de outros servidores
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); // aceita links http://
+        }
+        s.setUserAgentString(s.getUserAgentString() + " ClicTV/1.0");
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setRenderPriority(WebSettings.RenderPriority.HIGH);
+        // Players embed com anúncio: muitos só liberam o vídeo depois de abrir um pop-up.
+        // Deixa o pop-up "abrir" (é descartado em onCreateWindow), assim o player destrava.
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setSupportMultipleWindows(true);
+
+        web.setWebViewClient(new WebViewClient() {
+            // Anúncio tentando trocar a tela inteira do app (top.location): bloqueia e fica no app
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && r.isForMainFrame() && saiDoApp(r.getUrl().toString());
+            }
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                return saiDoApp(url);
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            // Pop-up de anúncio: cria uma janela invisível que é jogada fora assim que começa a carregar
+            @Override
+            public boolean onCreateWindow(WebView v, boolean dialogo, boolean gestoDoUsuario, Message msg) {
+                return descartarPopup(msg);
+            }
+
+            // Botão "Abrir arquivo" em Ajustes: abre o seletor de arquivos do Android
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (arquivoEscolhido != null) arquivoEscolhido.onReceiveValue(null);
+                arquivoEscolhido = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                try {
+                    startActivityForResult(Intent.createChooser(i, "Escolha o arquivo"), PEDIDO_ARQUIVO);
+                } catch (ActivityNotFoundException e) {
+                    arquivoEscolhido = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Ponte(), "AndroidApp");
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        web.requestFocus();
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState);
+        else web.loadUrl("file:///android_asset/www/index.html");
+
+        esconderBarras();
+    }
+
+    /** Pop-up de anúncio: entrega uma janela invisível que é jogada fora assim que começa a carregar. */
+    private boolean descartarPopup(Message msg) {
+        final WebView descartavel = new WebView(MainActivity.this);
+        descartavel.setWebViewClient(new WebViewClient() {
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView w, String url) {
+                w.post(w::destroy);
+                return true;
+            }
+            @Override
+            public void onPageStarted(WebView w, String url, android.graphics.Bitmap icone) {
+                w.stopLoading();
+                w.post(w::destroy);
+            }
+        });
+        WebView.WebViewTransport t = (WebView.WebViewTransport) msg.obj;
+        t.setWebView(descartavel);
+        msg.sendToTarget();
+        return true;
+    }
+
+    /* ---------- Player embed: abre a página do player como no navegador, mas dentro do app ----------
+       No iframe muitos sites recusam tocar (bloqueiam incorporação, exigem cookies ou detectam o app).
+       Aqui a página é aberta direto, como no Chrome, numa tela por cima do app.                      */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void mostrarEmbed(String url) {
+        if (embed == null) {
+            embed = new WebView(this);
+            embed.setBackgroundColor(0xFF000000);
+            WebSettings s = embed.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setDatabaseEnabled(true);
+            s.setMediaPlaybackRequiresUserGesture(false);
+            s.setJavaScriptCanOpenWindowsAutomatically(true);
+            s.setSupportMultipleWindows(true);
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            // mesmo "nome" do Chrome do celular (sem a marca "wv" de app), para o site não recusar
+            s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace(" wv)", ")"));
+            CookieManager.getInstance().setAcceptThirdPartyCookies(embed, true);
+            // Anúncio de vídeo: tela preta, sem som e só o botão Pular (ver js/anuncios.js)
+            embed.addJavascriptInterface(new PonteAnuncio(), "ClicTVAds");
+            scriptAnuncios = lerAsset("www/js/anuncios.js");
+            if (scriptAnuncios != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                // roda em todas as partes da página, inclusive iframes do anúncio
+                WebViewCompat.addDocumentStartJavaScript(embed, scriptAnuncios, java.util.Collections.singleton("*"));
+                scriptAnuncios = null; // já instalado; não precisa do plano B
+            }
+            embed.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    Uri u = r.getUrl();
+                    String esquema = u.getScheme() == null ? "" : u.getScheme();
+                    if (!esquema.equals("http") && !esquema.equals("https")) return true; // intent://, market:// de anúncio
+                    if (!r.isForMainFrame() || !embedCarregou) return false;               // redirecionamentos iniciais e iframes: livre
+                    // depois que o player abriu, anúncio não troca a página por outra de outro site
+                    return hostEmbed != null && !hostEmbed.equalsIgnoreCase(u.getHost());
+                }
+                // Scripts de redes de pop-up/anúncio: nem chegam a carregar
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                    if (r.isForMainFrame() || !ehRedeDeAnuncio(r.getUrl())) return null;
+                    return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
+                }
+                @Override
+                public void onPageFinished(WebView v, String url) {
+                    if (scriptAnuncios != null) v.evaluateJavascript(scriptAnuncios, null); // WebView antigo: só a página principal
+                    if (!embedCarregou && url != null && url.startsWith("http")) {
+                        embedCarregou = true;
+                        hostEmbed = Uri.parse(url).getHost();
+                    }
+                }
+            });
+            embed.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public boolean onCreateWindow(WebView v, boolean dialogo, boolean gesto, Message msg) {
+                    return descartarPopup(msg);
+                }
+                // Caixas de aviso do site (alert/confirm/prompt): fecha sozinho, sem mostrar
+                @Override
+                public boolean onJsAlert(WebView v, String url, String msg, JsResult r) { r.confirm(); return true; }
+                @Override
+                public boolean onJsConfirm(WebView v, String url, String msg, JsResult r) { r.confirm(); return true; }
+                @Override
+                public boolean onJsPrompt(WebView v, String url, String msg, String padrao, JsPromptResult r) { r.cancel(); return true; }
+                @Override
+                public boolean onJsBeforeUnload(WebView v, String url, String msg, JsResult r) { r.confirm(); return true; }
+                @Override
+                public void onShowCustomView(View v, CustomViewCallback cb) {
+                    sairTelaCheia();
+                    telaCheia = v;
+                    telaCheiaCb = cb;
+                    raiz.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    esconderBarras();
+                }
+                @Override
+                public void onHideCustomView() {
+                    sairTelaCheia();
+                }
+            });
+            embed.setFocusable(true);
+            embed.setFocusableInTouchMode(true);
+            raiz.addView(embed, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        sairTelaCheia();
+        anuncios.clear();
+        atualizarSom();
+        embed.removeCallbacks(vigiaAnuncios);
+        embed.postDelayed(vigiaAnuncios, 1000);
+        esperandoConteudo = true;            // já começa com a tela de carregando
+        abriuEm = SystemClock.uptimeMillis();
+        mostrarCarregando(true);
+        embedCarregou = false;
+        hostEmbed = null;
+        embed.setVisibility(View.VISIBLE);
+        embed.onResume();
+        embed.loadUrl(url);
+        embed.requestFocus();
+    }
+
+    private void esconderEmbed() {
+        sairTelaCheia();
+        if (embed == null) return;
+        embed.stopLoading();
+        embed.removeCallbacks(vigiaAnuncios);
+        anuncios.clear();
+        atualizarSom();
+        embed.loadUrl("about:blank"); // para o som/vídeo
+        embed.setVisibility(View.GONE);
+        web.requestFocus();
+    }
+
+    private void sairTelaCheia() {
+        if (telaCheia == null) return;
+        raiz.removeView(telaCheia);
+        telaCheia = null;
+        if (telaCheiaCb != null) { telaCheiaCb.onCustomViewHidden(); telaCheiaCb = null; }
+    }
+
+    /** Recebe dos scripts da página: anúncio passando (true) ou acabou (false). */
+    private class PonteAnuncio {
+        @JavascriptInterface
+        public void anuncio(final String id, final boolean ativo, final boolean pronto) {
+            runOnUiThread(() -> {
+                if (id == null) return;
+                if (ativo) anuncios.put(id, SystemClock.uptimeMillis());
+                else anuncios.remove(id);
+                if (ativo && pronto) pularPronto.add(id); else pularPronto.remove(id);
+                atualizarSom();
+            });
+        }
+
+        /** O vídeo do canal (não o anúncio) começou a tocar: tira a tela de carregando. */
+        @JavascriptInterface
+        public void conteudo(final String id) {
+            runOnUiThread(() -> {
+                if (!esperandoConteudo) return;
+                esperandoConteudo = false;
+                atualizarSom();
+            });
+        }
+
+        /** Os scripts da página olham este número; quando muda, apertam o botão de pular. */
+        @JavascriptInterface
+        public int pedidoPular() { return pedidosPular; }
+    }
+
+    // Parte da página que sumiu sem avisar (iframe removido): esquece depois de 3s sem sinal
+    private final Runnable vigiaAnuncios = new Runnable() {
+        @Override public void run() {
+            long agora = SystemClock.uptimeMillis();
+            java.util.Iterator<Long> it = anuncios.values().iterator();
+            while (it.hasNext()) if (agora - it.next() > 3000) it.remove();
+            pularPronto.retainAll(anuncios.keySet());
+            atualizarSom();
+            if (embedAberto()) embed.postDelayed(this, 500);
+        }
+    };
+
+    /** Corta o som do aparelho enquanto houver anúncio passando no player embed; devolve quando acaba. */
+    private void atualizarSom() {
+        boolean cortar = embedAberto() && !anuncios.isEmpty();
+        long agora = SystemClock.uptimeMillis();
+        if (cortar) anuncioAcabouEm = agora;
+        if (cortar) abriuEm = Math.max(abriuEm, agora - 5000); // tempo de anúncio não conta
+        // sem sinal do vídeo em 20s: o app tenta o link reserva do canal; sem reserva, libera a tela para o usuário mexer
+        if (esperandoConteudo && agora - abriuEm > 20000) {
+            esperandoConteudo = false;
+            web.evaluateJavascript("window.Player&&Player.embedSemVideo()", null);
+        }
+        // fica no carregando: antes do vídeo começar, durante o anúncio e um instante depois (evita piscar)
+        mostrarCarregando(embedAberto() && (esperandoConteudo || cortar || agora - anuncioAcabouEm < 1200));
+        if (cortar == somCortado) return;
+        somCortado = cortar;
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, cortar ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0);
+            } else {
+                am.setStreamMute(AudioManager.STREAM_MUSIC, cortar);
+            }
+        } catch (Exception e) { /* aparelho sem controle de volume */ }
+    }
+
+    /** Devolve o som (app foi para segundo plano ou fechou com anúncio passando). */
+    private void restaurarSom() {
+        anuncios.clear();
+        pularPronto.clear();
+        mostrarCarregando(false);
+        if (!somCortado) return;
+        somCortado = false;
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+            else am.setStreamMute(AudioManager.STREAM_MUSIC, false);
+        } catch (Exception e) { /* sem controle de volume */ }
+    }
+
+    /** Arte por cima do anúncio: "Carregando a tela". O botão Pular só aparece se o pulo automático não deu certo. */
+    private void mostrarCarregando(boolean sim) {
+        if (telaCarregando == null) {
+            if (!sim) return;
+            telaCarregando = criarTelaCarregando();
+            raiz.addView(telaCarregando, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        if (sim) {
+            if (telaCarregando.getVisibility() != View.VISIBLE || raiz.getChildAt(raiz.getChildCount() - 1) != telaCarregando) {
+                telaCarregando.bringToFront();
+                telaCarregando.setVisibility(View.VISIBLE);
+            }
+            boolean pronto = !pularPronto.isEmpty();
+            if (!pronto) prontoDesde = 0;
+            else if (prontoDesde == 0) prontoDesde = SystemClock.uptimeMillis();
+            boolean mostrar = pronto && SystemClock.uptimeMillis() - prontoDesde > 2500; // deu tempo do pulo automático
+            if (mostrar && botaoPular.getVisibility() != View.VISIBLE) {
+                botaoPular.setVisibility(View.VISIBLE);
+                botaoPular.requestFocus();
+            } else if (!mostrar) {
+                botaoPular.setVisibility(View.GONE);
+            }
+        } else if (telaCarregando.getVisibility() == View.VISIBLE) {
+            telaCarregando.setVisibility(View.GONE);
+            botaoPular.setVisibility(View.GONE);
+            prontoDesde = 0;
+            if (embedAberto()) embed.requestFocus();
+        }
+    }
+
+    private View criarTelaCarregando() {
+        float dp = getResources().getDisplayMetrics().density;
+        int vermelho = Color.parseColor("#E50914");
+        FrameLayout tela = new FrameLayout(this);
+        tela.setBackgroundColor(Color.parseColor("#0B0B0F"));
+        tela.setClickable(true);          // o toque não passa para o anúncio por baixo
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) tela.setElevation(1000f * dp); // sempre por cima do vídeo
+
+        LinearLayout meio = new LinearLayout(this);
+        meio.setOrientation(LinearLayout.VERTICAL);
+        meio.setGravity(Gravity.CENTER);
+        int lado = (int) (24 * dp);
+        meio.setPadding(lado, lado, lado, lado);
+
+        // Logo "Clic" + "TV" (TV em vermelho), em uma linha só
+        LinearLayout logo = new LinearLayout(this);
+        logo.setOrientation(LinearLayout.HORIZONTAL);
+        logo.setGravity(Gravity.CENTER);
+        logo.addView(textoFixo("Clic", Color.WHITE, 36, true));
+        logo.addView(textoFixo("TV", vermelho, 36, true));
+        meio.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ProgressBar roda = new ProgressBar(this, null, android.R.attr.progressBarStyleLarge);
+        roda.setIndeterminate(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) roda.setIndeterminateTintList(ColorStateList.valueOf(vermelho));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (52 * dp), (int) (52 * dp));
+        lp.topMargin = (int) (22 * dp);
+        lp.bottomMargin = (int) (22 * dp);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        meio.addView(roda, lp);
+
+        // textos com acentos em código (á = á, … = …) para nunca aparecerem quebrados
+        meio.addView(textoFixo("Carregando a tela\u2026", Color.WHITE, 20, true),
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView sub = textoFixo("Preparando o canal, s\u00f3 um instante", Color.parseColor("#9A9AA5"), 14, false);
+        sub.setPadding(0, (int) (6 * dp), 0, 0);
+        meio.addView(sub, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        botaoPular = new Button(this);
+        botaoPular.setText("Pular an\u00fancio");
+        botaoPular.setAllCaps(false);
+        botaoPular.setTextColor(Color.WHITE);
+        botaoPular.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) botaoPular.setBackgroundTintList(ColorStateList.valueOf(vermelho));
+        botaoPular.setPadding((int) (28 * dp), (int) (10 * dp), (int) (28 * dp), (int) (10 * dp));
+        botaoPular.setVisibility(View.GONE);
+        botaoPular.setFocusable(true);
+        botaoPular.setOnClickListener(v -> pedidosPular++);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = (int) (26 * dp);
+        bp.gravity = Gravity.CENTER_HORIZONTAL;
+        meio.addView(botaoPular, bp);
+
+        tela.addView(meio, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        return tela;
+    }
+
+    private TextView textoFixo(String texto, int cor, int tamanhoSp, boolean negrito) {
+        TextView t = new TextView(this);
+        t.setText(texto);
+        t.setTextColor(cor);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, tamanhoSp);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setIncludeFontPadding(false);
+        if (negrito) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private String lerAsset(String caminho) {
+        try (java.io.InputStream in = getAssets().open(caminho)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private boolean embedAberto() {
+        return embed != null && embed.getVisibility() == View.VISIBLE;
+    }
+
+    // Redes de pop-up / anúncio invasivo conhecidas (o app bloqueia só dentro do player embed)
+    private static final String[] REDES_ANUNCIO = {
+            "createlouisville.org", "tagivi.com", "propellerads", "propellerclick", "monetag", "popads.net", "popcash.net",
+            "adsterra", "highperformanceformat.com", "profitablecpmrate", "effectivegatecpm", "displayvertising",
+            "a-ads.com", "adcash", "ad-maven", "admaven", "hilltopads", "clickadu", "exoclick", "exosrv.com", "juicyads",
+            "onclickads", "onclicka", "onclckmn", "galaksion", "richpartners", "pushame", "evadav", "notix.io", "pushground",
+            "rollerads", "popmyads", "adspyglass", "dolohen.com", "acscdn.com", "pemsrv.com", "bvtpk.com", "trafficjunky",
+            "doubleclick.net", "googlesyndication.com", "adnxs.com", "taboola.com", "outbrain.com", "mgid.com", "revcontent"
+    };
+    // Formato típico dessas redes: https://dominio-qualquer/14/0123456789abcdef0123456789abcdef
+    private static final java.util.regex.Pattern CAMINHO_ANUNCIO = java.util.regex.Pattern.compile("^/\\d{1,3}/[0-9a-f]{32}/?$");
+
+    private static boolean ehRedeDeAnuncio(Uri u) {
+        String host = u.getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(java.util.Locale.ROOT);
+        for (String rede : REDES_ANUNCIO) if (host.contains(rede)) return true;
+        String caminho = u.getPath();
+        return caminho != null && CAMINHO_ANUNCIO.matcher(caminho).matches();
+    }
+
+    /** true = endereço fora do app (o app roda em file:///android_asset). */
+    private boolean saiDoApp(String url) {
+        return url != null && !url.startsWith("file:") && !url.startsWith("about:") && !url.startsWith("javascript:");
+    }
+
+        private boolean detectarTv() {
+        UiModeManager ui = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+        if (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) return true;
+        PackageManager pm = getPackageManager();
+        if (pm.hasSystemFeature("android.software.leanback")) return true;
+        return !pm.hasSystemFeature("android.hardware.touchscreen"); // TV box sem tela de toque
+    }
+
+    /** Funções que o app (JavaScript) pode chamar. */
+    private class Ponte {
+        @JavascriptInterface
+        public void sair() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { finish(); }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean ehTv() { return ehTv; }
+
+        /** true = deitar a tela (vídeo tocando); false = voltar a girar livremente. */
+        @JavascriptInterface
+        public void paisagem(final boolean deitar) {
+            if (ehTv) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    setRequestedOrientation(deitar
+                            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+                }
+            });
+        }
+
+        /** Abre a tela de "Transmitir / Espelhar tela" do Android. Devolve false se o aparelho não tiver. */
+        @JavascriptInterface
+        public boolean espelhar() {
+            String[] telas = {
+                    "android.settings.CAST_SETTINGS",
+                    "android.settings.WIFI_DISPLAY_SETTINGS",
+                    Settings.ACTION_WIRELESS_SETTINGS
+            };
+            for (String acao : telas) {
+                try {
+                    Intent i = new Intent(acao);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    // tenta a próxima
+                }
+            }
+            return false;
+        }
+
+        /** Número da versão instalada (o mesmo número do Release clictv-vN no GitHub). */
+        @JavascriptInterface
+        public int versao() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
+        /** Baixa o APK novo e, ao terminar, abre a tela "Instalar" do Android.
+         *  Devolve "baixando", "permissao" (falta liberar "Instalar apps desconhecidos") ou o erro. */
+        @JavascriptInterface
+        public String atualizar(String url) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                try {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception e) {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_SECURITY_SETTINGS);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                    } catch (Exception ignorado) { /* sem tela de ajustes */ }
+                }
+                return "permissao";
+            }
+            try {
+                java.io.File arquivo = arquivoAtualizacao();
+                if (arquivo.exists()) arquivo.delete();
+                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                DownloadManager.Request pedido = new DownloadManager.Request(Uri.parse(url));
+                pedido.setTitle("ClicTV - atualiza\u00e7\u00e3o");
+                pedido.setMimeType("application/vnd.android.package-archive");
+                pedido.setDestinationUri(Uri.fromFile(arquivo));
+                pedido.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
+                ouvirFimDownload();
+                downloadAtualizacao = dm.enqueue(pedido);
+                return "baixando";
+            } catch (Exception e) {
+                return String.valueOf(e.getMessage());
+            }
+        }
+
+        /** Porcentagem baixada da atualização (0-100), ou -1 se não souber. */
+        @JavascriptInterface
+        public int progressoAtualizacao() {
+            if (downloadAtualizacao < 0) return -1;
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            Cursor c = dm.query(new DownloadManager.Query().setFilterById(downloadAtualizacao));
+            try {
+                if (c == null || !c.moveToFirst()) return -1;
+                long feito = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                return total > 0 ? (int) (feito * 100 / total) : -1;
+            } finally {
+                if (c != null) c.close();
+            }
+        }
+
+        /** Abre o link no app oficial do YouTube (TV ou celular). */
+        @JavascriptInterface
+        public boolean abrirYoutube(String url) {
+            String[] apps = {"com.google.android.youtube.tv", "com.google.android.youtube", "com.google.android.apps.youtube.kids"};
+            for (String app : apps) {
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    i.setPackage(app);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                } catch (Exception e) { /* app não instalado: tenta o próximo */ }
+            }
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /** Toca uma página de player embed numa tela de navegador dentro do app. */
+        @JavascriptInterface
+        public void abrirEmbed(final String url) {
+            runOnUiThread(() -> mostrarEmbed(url));
+        }
+
+        /** Fecha a tela do player embed. */
+        @JavascriptInterface
+        public void fecharEmbed() {
+            runOnUiThread(MainActivity.this::esconderEmbed);
+        }
+
+        /** Abre o link no navegador padrão do aparelho. Sem tela de escolha: o Android usa o app padrão. */
+        @JavascriptInterface
+        public boolean abrirNavegador(String url) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addCategory(Intent.CATEGORY_BROWSABLE);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /** Abre o vídeo em outro app (VLC, Web Video Caster, MX Player...), que pode transmitir para a TV. */
+        @JavascriptInterface
+        public boolean abrirExterno(String url) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(Uri.parse(url), "video/*");
+                Intent escolha = Intent.createChooser(i, "Abrir v\u00eddeo com");
+                escolha.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(escolha);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+    }
+
+    /** Botão Voltar do controle/celular: fecha o player ou volta uma tela (o app decide quando sair). */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int tecla = event.getKeyCode();
+        if (embedAberto() && (tecla == KeyEvent.KEYCODE_CHANNEL_UP || tecla == KeyEvent.KEYCODE_CHANNEL_DOWN)) {
+            // Canal +/- troca de canal mesmo com a tela do embed aberta
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                web.evaluateJavascript("window.Player&&Player.trocarCanal(" + (tecla == KeyEvent.KEYCODE_CHANNEL_UP ? -1 : 1) + ")", null);
+            }
+            return true;
+        }
+        if (tecla == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (telaCheia != null) { sairTelaCheia(); return true; } // primeiro sai da tela cheia do vídeo
+                if (embedAberto()) esconderEmbed();
+                web.evaluateJavascript(
+                        "(window.Player&&Player.aberto)?Player.fechar():(window.Nav&&Nav.voltar());", null);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void esconderBarras() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) esconderBarras();
+    }
+
+    private java.io.File arquivoAtualizacao() {
+        return new java.io.File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "ClicTV-atualizacao.apk");
+    }
+
+    private void ouvirFimDownload() {
+        if (fimDownload != null) return;
+        fimDownload = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (id != downloadAtualizacao) return;
+                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                boolean ok = false;
+                Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
+                if (c != null) {
+                    if (c.moveToFirst()) ok = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL;
+                    c.close();
+                }
+                downloadAtualizacao = -1;
+                if (ok && instalar(dm, id)) avisarJs("instalando");
+                else avisarJs("falhou");
+            }
+        };
+        IntentFilter filtro = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(fimDownload, filtro, Context.RECEIVER_EXPORTED);
+        else registerReceiver(fimDownload, filtro);
+    }
+
+    private boolean instalar(DownloadManager dm, long id) {
+        try {
+            Uri apk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    ? dm.getUriForDownloadedFile(id)
+                    : Uri.fromFile(arquivoAtualizacao());
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(apk, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void avisarJs(String estado) {
+        web.post(() -> web.evaluateJavascript("window.Atualizacao&&Atualizacao.aviso('" + estado + "')", null));
+    }
+
+    @Override
+    protected void onActivityResult(int pedido, int resultado, Intent dados) {
+        if (pedido == PEDIDO_ARQUIVO && arquivoEscolhido != null) {
+            Uri u = (resultado == RESULT_OK && dados != null) ? dados.getData() : null;
+            arquivoEscolhido.onReceiveValue(u != null ? new Uri[]{u} : null);
+            arquivoEscolhido = null;
+            return;
+        }
+        super.onActivityResult(pedido, resultado, dados);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        web.saveState(outState);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        web.onPause();
+        if (embed != null) embed.onPause();
+        restaurarSom();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+        if (embedAberto()) embed.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (fimDownload != null) {
+            try { unregisterReceiver(fimDownload); } catch (Exception ignorado) { /* já removido */ }
+        }
+        restaurarSom();
+        if (embed != null) embed.destroy();
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+}

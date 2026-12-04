@@ -1,0 +1,93 @@
+# Gera o APK do ClicTV para TV box sempre que algo muda na pasta tvbox-app.
+# O APK fica em: Releases (último) e também nos artefatos de cada execução.
+name: Gerar APK do ClicTV
+
+on:
+  push:
+    paths:
+      - 'tvbox-app/**'
+      - '.github/workflows/clictv-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # Chave de assinatura FIXA: o Android só aceita atualizar por cima se todo APK tiver a mesma chave.
+      # 1) Se existirem os segredos CLICTV_KEYSTORE_BASE64 e CLICTV_KEYSTORE_PASSWORD
+      #    (Settings > Secrets and variables > Actions), usa essa chave (permanente).
+      # 2) Senão, usa uma chave criada no primeiro build e guardada no cache do GitHub
+      #    (o cache some se ficar 7 dias sem nenhum build; aí uma nova chave é criada).
+      - name: Preparar chave de assinatura (segredos)
+        env:
+          CHAVE: ${{ secrets.CLICTV_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$CHAVE" ]; then
+            echo "$CHAVE" | base64 -d > "$RUNNER_TEMP/clictv.keystore"
+            echo "CLICTV_KEYSTORE_FILE=$RUNNER_TEMP/clictv.keystore" >> "$GITHUB_ENV"
+            echo "Usando a chave fixa dos segredos."
+          else
+            echo "Sem segredos: usando a chave guardada no cache."
+          fi
+
+      - name: Recuperar a chave do cache
+        if: env.CLICTV_KEYSTORE_FILE == ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.clictv-chave
+          key: clictv-chave-assinatura-v1
+
+      - name: Criar a chave (só no primeiro build)
+        if: env.CLICTV_KEYSTORE_FILE == ''
+        run: |
+          mkdir -p ~/.clictv-chave
+          if [ ! -f ~/.clictv-chave/clictv.keystore ]; then
+            keytool -genkeypair -keystore ~/.clictv-chave/clictv.keystore -alias clictv -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass clictv-chave-cache -keypass clictv-chave-cache -dname "CN=ClicTV"
+            echo "Chave nova criada."
+          fi
+          echo "CLICTV_KEYSTORE_FILE=$HOME/.clictv-chave/clictv.keystore" >> "$GITHUB_ENV"
+
+      - name: Compilar o APK
+        working-directory: tvbox-app/android
+        env:
+          CLICTV_KEYSTORE_PASSWORD: ${{ secrets.CLICTV_KEYSTORE_PASSWORD || 'clictv-chave-cache' }}
+        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
+
+      - name: Renomear
+        run: cp tvbox-app/android/app/build/outputs/apk/release/app-release.apk ClicTV.apk
+
+      - name: Guardar o APK nesta execução
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClicTV-apk
+          path: ClicTV.apk
+
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: clictv-v${{ github.run_number }}
+          name: ClicTV ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            APK do ClicTV para TV box (uso pessoal).
+            Link fixo da versão mais nova: https://github.com/${{ github.repository }}/releases/latest/download/ClicTV.apk
+          files: ClicTV.apk
