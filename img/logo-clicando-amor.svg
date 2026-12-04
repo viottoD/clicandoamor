@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Clicando Amor">
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="#c8384f"/>
+  <path d="M22 20.5l2.6-4a2 2 0 0 1 1.7-.9h11.4a2 2 0 0 1 1.7.9l2.6 4H47a4 4 0 0 1 4 4V44a4 4 0 0 1-4 4H17a4 4 0 0 1-4-4V24.5a4 4 0 0 1 4-4z" fill="none" stroke="#fff8f3" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M32 42.2l-6.1-5.9a4.1 4.1 0 0 1 5.8-5.8l.3.3.3-.3a4.1 4.1 0 0 1 5.8 5.8z" fill="#fff8f3"/>
+  <circle cx="44.5" cy="26.5" r="1.8" fill="#fff8f3"/>
+</svg>

@@ -6,9 +6,19 @@ window.App = (function () {
   const urlCss = (u) => String(u || '').replace(/["'()\\\s]/g, encodeURIComponent);
 
   // ---------- Armazenamento local (fica salvo no aparelho) ----------
+  // Cache em memória: antes a mesma chave era lida e convertida (JSON.parse) uma vez por cartão desenhado.
+  const cacheStore = new Map();
   const store = {
-    get(k, padrao) { try { const v = localStorage.getItem('clictv:' + k); return v === null ? padrao : JSON.parse(v); } catch { return padrao; } },
-    set(k, v) { try { localStorage.setItem('clictv:' + k, JSON.stringify(v)); } catch {} }
+    get(k, padrao) {
+      if (cacheStore.has(k)) { const c = cacheStore.get(k); return c === null ? padrao : c; }
+      let v = null;
+      try { const t = localStorage.getItem('clictv:' + k); v = t === null ? null : JSON.parse(t); } catch { v = null; }
+      cacheStore.set(k, v);
+      return v === null ? padrao : v;
+    },
+    set(k, v) { cacheStore.set(k, v); try { localStorage.setItem('clictv:' + k, JSON.stringify(v)); } catch {} },
+    // Igual a set, mas avisa (lança erro) se o aparelho não tiver espaço
+    setOuFalha(k, v) { localStorage.setItem('clictv:' + k, JSON.stringify(v)); cacheStore.set(k, v); }
   };
 
   const progresso = {
@@ -204,7 +214,7 @@ window.App = (function () {
     $$(`[data-abrir="${CSS.escape(item.id)}"].card`).forEach((card) => {
       const capa = $('.capa', card);
       if (item.capa) {
-        capa.style.backgroundImage = `url('${urlCss(item.capa)}')`;
+        definirImagem(capa, item.capa);
         const sp = $('span', capa);
         if (sp) sp.textContent = '';
       }
@@ -214,7 +224,7 @@ window.App = (function () {
     const hero = $('#tela-inicio .hero[data-id]');
     if (hero && hero.dataset.id === item.id && telaAtual === 'inicio') {
       const fundo = item.fundo || item.capa;
-      if (fundo) $('.hero-bg', hero).style.backgroundImage = `linear-gradient(rgba(11,11,15,.35),rgba(11,11,15,.35)),url('${urlCss(fundo)}')`;
+      if (fundo) $('.hero-bg', hero).style.backgroundImage = `linear-gradient(rgba(9,12,22,.35),rgba(9,12,22,.35)),url('${urlCss(fundo)}')`;
       if (item.descricao) $('.hero-desc', hero).textContent = item.descricao;
       $('.hero-meta', hero).innerHTML = metaHtml(item);
     }
@@ -226,11 +236,77 @@ window.App = (function () {
     return partes.join('');
   }
 
+  // ---------- Imagens sob demanda ----------
+  // Capas e logos só são baixadas quando o cartão chega perto da tela (antes: todas de uma vez,
+  // o que travava a TV box em listas com centenas de canais).
+  const ioImagens = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entradas) => entradas.forEach((e) => { if (e.isIntersecting) carregarImagem(e.target); }), { rootMargin: '400px 600px' })
+    : null;
+  function carregarImagem(el) {
+    const u = el.dataset.bg;
+    if (u === undefined) return;
+    delete el.dataset.bg;
+    if (ioImagens) ioImagens.unobserve(el);
+    if (u) el.style.backgroundImage = `url('${urlCss(u)}')`;
+  }
+  function observarImagens(raiz) {
+    if (!raiz || !raiz.querySelectorAll) return;
+    $$('[data-bg]', raiz).forEach((el) => { if (ioImagens) ioImagens.observe(el); else carregarImagem(el); });
+  }
+  function definirImagem(el, u) {
+    if (!el || !u) return;
+    el.dataset.bg = u;
+    if (ioImagens) ioImagens.observe(el); else carregarImagem(el);
+  }
+  // Tudo o que entra em #conteudo passa a ser observado sozinho, sem mexer em cada tela.
+  new MutationObserver((muts) => {
+    for (const m of muts) for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.dataset.bg !== undefined) definirImagem(n, n.dataset.bg);
+      observarImagens(n);
+    }
+  }).observe(document.getElementById('conteudo') || document.body, { childList: true, subtree: true });
+  // Ao focar um cartão pelo controle, já adianta as capas dos próximos da fileira.
+  document.addEventListener('foco', (e) => {
+    let c = e.target.nextElementSibling;
+    for (let i = 0; c && i < 6; i++, c = c.nextElementSibling) { const img = c.querySelector('[data-bg]'); if (img) carregarImagem(img); }
+  });
+
+  // ---------- Listas grandes em lotes ----------
+  // Grades com muitos itens (ex.: "Todos" os canais) são desenhadas aos poucos: o primeiro lote na hora
+  // e os seguintes quando a rolagem/foco chega perto do fim.
+  const LOTE = 60;
+  function desenharEmLotes(el, itens, fn, vazio = '') {
+    if (!el) return;
+    if (el._loteIo) { el._loteIo.disconnect(); el._loteIo = null; }
+    if (!itens.length) { el.innerHTML = vazio; return; }
+    let n = Math.min(LOTE, itens.length);
+    el.innerHTML = itens.slice(0, n).map(fn).join('');
+    if (n >= itens.length) return;
+    if (!('IntersectionObserver' in window)) { el.insertAdjacentHTML('beforeend', itens.slice(n).map(fn).join('')); return; }
+    const fim = document.createElement('div');
+    fim.className = 'lote-fim';
+    el.appendChild(fim);
+    const mais = (ate) => {
+      if (n >= itens.length) return;
+      const prox = Math.min(Math.max(n + LOTE, ate + 1), itens.length);
+      fim.insertAdjacentHTML('beforebegin', itens.slice(n, prox).map(fn).join(''));
+      n = prox;
+      if (n >= itens.length) { io.disconnect(); fim.remove(); el._loteIo = null; el._loteMais = null; }
+    };
+    const io = new IntersectionObserver((ents) => { if (ents.some((x) => x.isIntersecting)) mais(0); }, { rootMargin: '0px 0px 900px 0px' });
+    io.observe(fim);
+    el._loteIo = io;
+    el._loteMais = mais;
+  }
+  // Garante que o item de índice i já foi desenhado (ex.: voltar o foco para o canal 150 depois do player)
+  function desenharAte(el, i) { if (el && el._loteMais && i >= 0) el._loteMais(i); }
+
   // ---------- Componentes ----------
   function cardVod(item) {
     const semLink = item.tipo === 'filme' && !Player.linkValido(item.url);
     const pct = item.tipo === 'filme' ? progresso.pct(item.id) : 0;
-    const fundo = item.capa ? ` style="background-image:url('${urlCss(item.capa)}')"` : '';
+    const fundo = item.capa ? ` data-bg="${esc(item.capa)}"` : '';
     const sub = [item.ano, item.genero].filter(Boolean).join(' · ') || (item.tipo === 'serie' ? 'Série' : 'Filme');
     return `<button class="card focusable" data-abrir="${esc(item.id)}">
       <div class="capa"${fundo}>${item.capa ? '' : `<span>${esc(item.titulo)}</span>`}
@@ -241,7 +317,7 @@ window.App = (function () {
   }
 
   function cardCanal(c) {
-    const fundo = c.logo ? ` style="background-image:url('${urlCss(c.logo)}')"` : '';
+    const fundo = c.logo ? ` data-bg="${esc(c.logo)}"` : '';
     return `<button class="card largo focusable" data-canal="${esc(c.id)}">
       <div class="capa"${fundo}>${c.logo ? '' : `<span>${esc(c.nome)}</span>`}
         <div class="selo${Player.linkValido(c.url) ? '' : ' aviso'}">${Player.linkValido(c.url) ? 'ao vivo' : 'sem link'}</div></div>
@@ -268,7 +344,7 @@ window.App = (function () {
       const catsInicio = dados.aoVivo.filter((c) => c.canais && c.canais.length).slice(0, 4);
       return `
         <section class="hero"${destaque ? ` data-id="${esc(destaque.id)}"` : ''}>
-          <div class="hero-bg"${fundo ? ` style="background-image:linear-gradient(rgba(11,11,15,.35),rgba(11,11,15,.35)),url('${urlCss(fundo)}')"` : ''}></div>
+          <div class="hero-bg"${fundo ? ` style="background-image:linear-gradient(rgba(9,12,22,.35),rgba(9,12,22,.35)),url('${urlCss(fundo)}')"` : ''}></div>
           <div class="hero-fade"></div>
           <div class="hero-conteudo">
             <div class="hero-selo">${destaque ? 'Destaque' : 'Bem-vindo'}</div>
@@ -309,13 +385,13 @@ window.App = (function () {
           <button class="chip focusable ativo" data-genero="">Todos</button>
           ${generos.map((g) => `<button class="chip focusable" data-genero="${esc(g)}">${esc(g)}</button>`).join('')}
         </div>
-        <div class="grade" id="grade-filmes">${dados.filmes.map(cardVod).join('') || vazioLinks('filme')}</div>`;
+        <div class="grade" id="grade-filmes"></div>`;
     },
 
     series() {
       return `<h1 class="titulo-secao">Séries</h1>
         <p class="sub-secao">${dados.series.length} séries na sua biblioteca</p>
-        <div class="grade">${dados.series.map(cardVod).join('') || vazioLinks('série')}</div>`;
+        <div class="grade" id="grade-series"></div>`;
     },
 
     favoritos() {
@@ -447,6 +523,7 @@ window.App = (function () {
     if (nome === 'busca') ligarBusca();
     if (nome === 'config') ligarConfig();
     if (nome === 'filmes') ligarGeneros();
+    if (nome === 'series') desenharEmLotes($('#grade-series'), dados.series, cardVod, vazioLinks('série'));
     if (opts.focarConteudo !== false && nome !== 'aovivo') setTimeout(() => Nav.primeiro('#tela-' + nome + ' .focusable'), 30);
   }
 
@@ -464,15 +541,28 @@ window.App = (function () {
       $('#lv-sub').textContent = n + (n === 1 ? ' canal' : ' canais') + (document.body.classList.contains('toque')
         ? ' · toque para assistir'
         : ' · OK para assistir · ▲▼ troca de canal no player');
-      $('#lv-canais').innerHTML = catAtual.canais.map(cardCanal).join('') || '<div class="vazio">Nenhum canal aqui. Use o botão <b>+</b> para adicionar.</div>';
+      desenharEmLotes($('#lv-canais'), catAtual.canais, cardCanal, '<div class="vazio">Nenhum canal aqui. Use o botão <b>+</b> para adicionar.</div>');
     };
-    elCats.addEventListener('foco', (e) => { const b = e.target.closest('[data-cat]'); if (b) selecionar(+b.dataset.cat); });
-    elCats.addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { selecionar(+b.dataset.cat); Nav.primeiro('#lv-canais .focusable'); } });
+    // Passando pelas categorias com o controle, só redesenha quando o usuário para (não trava a cada seta).
+    let tCat = null;
+    elCats.addEventListener('foco', (e) => {
+      const b = e.target.closest('[data-cat]'); if (!b) return;
+      clearTimeout(tCat);
+      $$('.cat', elCats).forEach((x) => x.classList.toggle('ativo', x === b));
+      tCat = setTimeout(() => { if (cats[+b.dataset.cat] !== catAtual) selecionar(+b.dataset.cat); }, 140);
+    });
+    elCats.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cat]'); if (!b) return;
+      clearTimeout(tCat);
+      if (cats[+b.dataset.cat] !== catAtual) selecionar(+b.dataset.cat);
+      Nav.primeiro('#lv-canais .focusable');
+    });
 
     let ini = 0;
     if (canalId && porId[canalId]) ini = Math.max(0, cats.findIndex((x) => x.categoria === porId[canalId].categoria));
     selecionar(ini);
     if (!focar && !canalId) return;
+    if (canalId) desenharAte($('#lv-canais'), catAtual.canais.findIndex((x) => x.id === canalId));
     setTimeout(() => {
       const alvo = canalId && $(`#lv-canais [data-canal="${CSS.escape(canalId)}"]`);
       if (alvo) Nav.focar(alvo); else Nav.focar($$('.cat', elCats)[ini]);
@@ -489,7 +579,10 @@ window.App = (function () {
       lista: lista.map((x) => ({ titulo: (x.numero ? x.numero + ' · ' : '') + x.nome, sub: x.categoria, url: x.url, id: x.id, embed: !!x.embed })),
       indice: idx,
       aoFechar: (item) => {
-        if (telaAtual === 'aovivo') { const a = $(`#lv-canais [data-canal="${CSS.escape(item.id)}"]`); if (a) Nav.focar(a); }
+        if (telaAtual === 'aovivo') {
+          if (catAtual) desenharAte($('#lv-canais'), catAtual.canais.findIndex((x) => x.id === item.id));
+          const a = $(`#lv-canais [data-canal="${CSS.escape(item.id)}"]`); if (a) Nav.focar(a);
+        }
         else restaurarFoco();
       }
     });
@@ -617,11 +710,12 @@ window.App = (function () {
   }
 
   function ligarGeneros() {
+    desenharEmLotes($('#grade-filmes'), dados.filmes, cardVod, vazioLinks('filme'));
     $('#generos').addEventListener('click', (e) => {
       const b = e.target.closest('[data-genero]'); if (!b) return;
       $$('#generos .chip').forEach((c) => c.classList.toggle('ativo', c === b));
       const g = b.dataset.genero;
-      $('#grade-filmes').innerHTML = dados.filmes.filter((f) => !g || f.genero === g).map(cardVod).join('');
+      desenharEmLotes($('#grade-filmes'), dados.filmes.filter((f) => !g || f.genero === g), cardVod);
     });
   }
 
@@ -664,7 +758,7 @@ window.App = (function () {
       catch (err) { toast('Não consegui ler o arquivo: ' + err.message); return; }
       const lista = arquivos().filter((a) => a.nome !== arq.name || a.tipo !== tipoArquivo);
       lista.push({ nome: arq.name, tipo: tipoArquivo, texto });
-      try { localStorage.setItem('clictv:arquivos', JSON.stringify(lista)); }
+      try { store.setOuFalha('arquivos', lista); }
       catch { toast('O arquivo é grande demais para guardar no aparelho. Use um link em Minhas fontes.'); return; }
       recarregar('Arquivo carregado');
     };
@@ -701,6 +795,8 @@ window.App = (function () {
     if (telaAtual === 'detalhe' && pilha.length) {
       const p = pilha.pop();
       mostrar(p.tela, { focarConteudo: false });
+      if (p.foco && p.tela === 'filmes') desenharAte($('#grade-filmes'), dados.filmes.findIndex((x) => x.id === p.foco));
+      if (p.foco && p.tela === 'series') desenharAte($('#grade-series'), dados.series.findIndex((x) => x.id === p.foco));
       setTimeout(() => {
         const alvo = p.foco && $(`#tela-${p.tela} [data-abrir="${CSS.escape(p.foco)}"]`);
         if (alvo) Nav.focar(alvo); else Nav.primeiro('#tela-' + p.tela + ' .focusable');
@@ -747,7 +843,14 @@ window.App = (function () {
     await carregarDados();
     mostrar('inicio');
   }
-  document.addEventListener('DOMContentLoaded', iniciar);
+  // hls.js tem ~400 KB: baixa em paralelo, sem travar a abertura do app.
+  function carregarHls() {
+    if (window.Hls || document.getElementById('hls-js')) return;
+    const sc = document.createElement('script');
+    sc.id = 'hls-js'; sc.src = 'vendor/hls.min.js'; sc.async = true;
+    document.head.appendChild(sc);
+  }
+  document.addEventListener('DOMContentLoaded', () => { carregarHls(); iniciar(); });
 
   return { progresso, favoritos, toast, mostrar, get dados() { return dados; } };
 })();

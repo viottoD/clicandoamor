@@ -3,35 +3,45 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ClicTV Admin</title>
+<title>ClicTV · Painel</title>
+<meta name="theme-color" content="#090c16">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <style>
-  :root { --bg:#0b0f1a; --bg2:#121829; --card:#1a2238; --t:#e8ecf6; --t2:#8d97b3; --d:#ff5a1f; }
+  :root { --bg:#090c16; --bg2:#10152a; --card:#19203c; --linha:#242d50; --t:#eef1fb; --t2:#9aa3c2;
+    --d:#7c5cff; --d2:#ff4f9a; --grad:linear-gradient(120deg,#7c5cff,#ff4f9a); --aviso:#c98a14; --perigo:#3a1830; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--t); font-family:"Segoe UI",Roboto,Arial,sans-serif; font-size:14px; }
-  header { display:flex; align-items:center; gap:16px; padding:14px 24px; background:var(--bg2); position:sticky; top:0; z-index:3; flex-wrap:wrap; }
-  header b { font-size:20px; } header b span { color:var(--d); }
-  .abas { display:flex; gap:6px; }
-  .aba, button { background:var(--card); color:var(--t); border:0; padding:8px 14px; border-radius:6px; cursor:pointer; font:inherit; }
-  .aba.ativa, .primario { background:var(--d); color:#fff; }
-  .perigo { background:#5a1f1f; }
-  main { padding:20px 24px 80px; max-width:1300px; }
-  .bloco { background:var(--bg2); border-radius:10px; padding:16px; margin-bottom:16px; }
+  body { margin:0; background:var(--bg); color:var(--t); font-family:"Inter","Segoe UI",system-ui,Roboto,Arial,sans-serif; font-size:14px; -webkit-font-smoothing:antialiased; }
+  header { display:flex; align-items:center; gap:18px; padding:14px 24px; background:rgba(16,21,42,.97); border-bottom:1px solid var(--linha); position:sticky; top:0; z-index:3; flex-wrap:wrap; }
+  .marca { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:800; letter-spacing:-.03em; }
+  .marca img { width:30px; height:30px; }
+  .marca b { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .marca small { color:var(--t2); font-size:14px; font-weight:600; letter-spacing:0; padding-left:10px; border-left:1px solid var(--linha); }
+  .abas { display:flex; gap:4px; background:var(--bg); padding:4px; border-radius:999px; border:1px solid var(--linha); }
+  .aba, button { background:var(--card); color:var(--t); border:1px solid transparent; padding:8px 14px; border-radius:999px; cursor:pointer; font:inherit; font-weight:600; transition:background-color .15s, border-color .15s; }
+  .aba { background:transparent; color:var(--t2); }
+  button:hover { border-color:rgba(255,255,255,.2); }
+  .aba.ativa, .primario { background:var(--grad); color:#fff; }
+  .perigo { background:var(--perigo); color:#ffb3c4; }
+  main { padding:24px 24px 80px; max-width:1300px; margin:0 auto; }
+  .bloco { background:var(--bg2); border:1px solid var(--linha); border-radius:16px; padding:18px; margin-bottom:16px; }
   .bloco-topo { display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
-  input, textarea { background:var(--bg); color:var(--t); border:1px solid #2b3557; border-radius:6px; padding:7px 9px; font:inherit; width:100%; }
+  input, textarea { background:var(--bg); color:var(--t); border:1px solid var(--linha); border-radius:10px; padding:8px 10px; font:inherit; width:100%; }
+  input:focus, textarea:focus { outline:none; border-color:var(--d); box-shadow:0 0 0 3px rgba(124,92,255,.25); }
   textarea { min-height:60px; }
   table { width:100%; border-collapse:collapse; }
-  td, th { padding:4px; text-align:left; vertical-align:top; } th { color:var(--t2); font-weight:500; }
-  .vazio-url { border-color:#a8641f; }
-  .dica { color:var(--t2); margin:0 0 16px; line-height:1.5; }
-  code { color:#ffb347; }
+  td, th { padding:4px; text-align:left; vertical-align:top; } th { color:var(--t2); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+  .vazio-url { border-color:var(--aviso); }
+  .dica { color:var(--t2); margin:0 0 16px; line-height:1.55; }
+  .dica b { color:var(--t); }
+  code { color:#c4b5ff; background:var(--bg2); padding:1px 6px; border-radius:6px; }
   #status { margin-left:auto; color:var(--t2); }
   .grade2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  @media (max-width:800px){ .grade2{grid-template-columns:1fr;} }
+  @media (max-width:800px){ .grade2{grid-template-columns:1fr;} #status{margin-left:0;} }
 </style>
 </head>
 <body>
 <header>
-  <b>Clic<span>TV</span> · Painel de links</b>
+  <div class="marca"><img src="img/logo.svg" alt="" width="30" height="30"><span>clic<b>tv</b></span><small>Painel de links</small></div>
   <div class="abas">
     <button class="aba ativa" data-aba="aoVivo">Ao Vivo</button>
     <button class="aba" data-aba="filmes">Filmes</button>
@@ -55,7 +65,7 @@ const campo = (caminho, valor, ph = '', extra = '') => `<input data-c="${caminho
 function render() {
   const m = $('#main');
   if (aba === 'aoVivo') {
-    m.innerHTML = `<p class="dica">Cada bloco é uma <b>categoria</b>. Cole o link do canal (<code>.m3u8</code>, <code>.ts</code>, <code>.mp4</code>) na coluna <b>Link</b>. Campos laranja = sem link.</p>` +
+    m.innerHTML = `<p class="dica">Cada bloco é uma <b>categoria</b>. Cole o link do canal (<code>.m3u8</code>, <code>.ts</code>, <code>.mp4</code>) na coluna <b>Link</b>. Campos com borda dourada = sem link.</p>` +
       dados.aoVivo.map((cat, i) => `<div class="bloco">
         <div class="bloco-topo">${campo(`aoVivo.${i}.categoria`, cat.categoria, 'Nome da categoria')}
           <button data-acao="addCanal" data-i="${i}">+ Canal</button><button class="perigo" data-acao="delCat" data-i="${i}">Excluir categoria</button></div>
