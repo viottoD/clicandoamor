@@ -31,7 +31,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; background: var(--bg); color: var(--texto); font-family: var(--fonte); overflow: hidden; -webkit-font-smoothing: antialiased; text-rendering: optimizeSpeed; }
+html, body { height: 100%; background: var(--bg); color: var(--texto); font-family: var(--fonte); overflow: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
 input { font: inherit; }
 svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -39,7 +39,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 ::selection { background: var(--destaque); color: #fff; }
 
 /* ---------- FOCO (controle remoto) ---------- */
-.focusable { outline: none; transition: transform .16s cubic-bezier(.2,.7,.3,1), background-color .16s, color .16s, border-color .16s; }
+.focusable { outline: none; }
 .focusable.focado { box-shadow: 0 0 0 3px var(--foco); z-index: 2; }
 
 /* ---------- MENU NO TOPO ---------- */
@@ -60,7 +60,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .nav-right { display: flex; align-items: center; gap: 10px; }
 .btn-icon { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.07); color: var(--texto); border: 1px solid rgba(255,255,255,.06); }
 .btn-icon.ativo { background: var(--destaque-suave); border-color: rgba(124,92,255,.55); color: #fff; }
-.btn-icon.focado { background: var(--texto); color: var(--bg); box-shadow: none; transform: scale(1.08); }
+.btn-icon.focado { background: var(--texto); color: var(--bg); box-shadow: none; }
 .relogio { color: var(--texto2); font-size: 17px; font-weight: 600; margin-left: 10px; padding-left: 16px; border-left: 1px solid var(--linha); font-variant-numeric: tabular-nums; }
 
 /* ---------- TELAS ---------- */
@@ -101,7 +101,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .btn-sec { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.14); }
 .btn-primario { background: var(--gradiente); color: #fff; }
 .btn-ghost { color: var(--texto2); border: 1px solid var(--linha); }
-.btn.focado { transform: scale(1.06); }
+.btn.focado { outline: 3px solid #fff; outline-offset: 2px; }
 .btn-sec.focado, .btn-ghost.focado { background: var(--texto); color: var(--bg); border-color: transparent; }
 
 /* ---------- FILEIRAS ---------- */
@@ -110,7 +110,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .fileira-titulo { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 750; letter-spacing: -.025em; padding: 0 var(--lado) 10px; }
 .fileira-titulo::before { content: ""; width: 4px; height: 20px; border-radius: 4px; background: var(--gradiente); flex: none; }
 .tela:not(#tela-inicio) .fileira-titulo { padding-left: 0; }
-.trilho { display: flex; gap: 16px; overflow-x: auto; padding: 10px var(--lado) 20px; scrollbar-width: none; scroll-behavior: smooth; }
+.trilho { display: flex; gap: 16px; overflow-x: auto; padding: 10px var(--lado) 20px; scrollbar-width: none; }
 .tela:not(#tela-inicio) .trilho { padding-left: 4px; padding-right: 4px; }
 .trilho::-webkit-scrollbar { display: none; }
 
@@ -129,8 +129,9 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .card .sub { font-size: 13px; color: var(--texto2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .barra { height: 4px; background: rgba(255,255,255,.18); position: absolute; left: 0; right: 0; bottom: 0; }
 .card .barra i { display: block; height: 100%; background: var(--gradiente); }
-.card.focado { transform: scale(1.08); box-shadow: none; z-index: 5; }
-.card.focado .capa { border-color: transparent; box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(124,92,255,.55); }
+.card .capa img.logo-canal { width: 72%; height: 72%; object-fit: contain; pointer-events: none; }
+.card.focado { z-index: 5; }
+.card.focado .capa { border-color: #fff; outline: 3px solid #fff; outline-offset: 2px; }
 .card.focado .nome { color: #fff; }
 .card.largo { width: 272px; }
 .card.largo .capa { aspect-ratio: 16/9; background: #161d38 center/52% no-repeat; }
@@ -175,7 +176,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 /* ---------- CAMPOS / AJUSTES ---------- */
 .campo { width: 100%; padding: 13px 16px; border-radius: 12px; border: 2px solid var(--linha); background: var(--bg); color: var(--texto); font-size: 17px; margin-top: 6px; }
 .campo::placeholder { color: #6b7494; }
-.campo.focado { border-color: var(--destaque); box-shadow: 0 0 0 3px rgba(124,92,255,.3); }
+.campo.focado { border-color: var(--destaque); box-shadow: none; }
 .bloco { background: var(--bg2); border: 1px solid var(--linha); border-radius: 18px; padding: 26px; margin-bottom: 20px; max-width: 960px; }
 .bloco h2 { font-size: 20px; letter-spacing: -.02em; margin-bottom: 6px; }
 .bloco p { color: var(--texto2); margin: 6px 0 14px; line-height: 1.55; font-size: 15px; }
@@ -217,9 +218,13 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #player.modo-yt #player-toque, #player.modo-embed #player-toque { opacity: 1; pointer-events: none; background: none; justify-content: flex-start; }
 #player.modo-yt #player-toque .pt-topo, #player.modo-embed #player-toque .pt-topo { pointer-events: auto; }
 #player.modo-yt #player-toque .pt-meio, #player.modo-yt #player-toque .pt-base, #player.modo-yt #pt-espelhar,
-#player.modo-embed #player-toque .pt-meio, #player.modo-embed #player-toque .pt-base, #player.modo-embed #pt-espelhar { display: none; }
+#player.modo-embed #player-toque .pt-meio, #player.modo-embed #player-toque .pt-base, #player.modo-embed #pt-espelhar, #player.modo-embed #pt-navegador { display: none; }
 #player.modo-yt #player-info .pi-barra, #player.modo-embed #player-info .pi-barra { display: none; }
-#player-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 64px 38px; background: linear-gradient(rgba(0,0,0,0), rgba(4,6,14,.94)); transition: opacity .3s; will-change: opacity; }
+/* Embed/YouTube: as faixas do ClicTV não podem ficar por cima dos controles do player embutido */
+#player.modo-yt #player-info, #player.modo-embed #player-info,
+#player.modo-yt #player-msg, #player.modo-embed #player-msg { pointer-events: none; }
+#player.modo-yt .pi-dica, #player.modo-embed .pi-dica { display: none; }
+#player-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 64px 38px; background: linear-gradient(rgba(0,0,0,0), rgba(4,6,14,.94)); transition: opacity .3s; }
 #player-info.escondido { opacity: 0; }
 .pi-titulo { font-size: 32px; font-weight: 800; letter-spacing: -.03em; }
 .pi-sub { color: #b9c0d6; font-size: 18px; margin: 4px 0 16px; }
@@ -229,8 +234,8 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .pi-tempo { margin-top: 8px; color: #cfd4e4; font-size: 16px; font-variant-numeric: tabular-nums; }
 .pi-dica { margin-top: 10px; color: #737c99; font-size: 14px; }
 #player-msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: rgba(16,21,42,.95); border: 1px solid var(--linha); padding: 24px 36px; border-radius: 16px; font-size: 21px; text-align: center; max-width: 70%; line-height: 1.5; }
-#player-carregando { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.spinner { width: 64px; height: 64px; border: 6px solid rgba(255,255,255,.14); border-top-color: var(--destaque); border-right-color: var(--destaque-2); border-radius: 50%; animation: gira .9s linear infinite; will-change: transform; }
+#player-carregando { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+.spinner { width: 64px; height: 64px; border: 6px solid rgba(255,255,255,.14); border-top-color: var(--destaque); border-right-color: var(--destaque-2); border-radius: 50%; animation: gira .9s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }
 
 #toast { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); background: var(--bg3); border: 1px solid var(--linha); padding: 14px 28px; border-radius: 999px; font-size: 17px; font-weight: 550; z-index: 60; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
@@ -253,7 +258,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #player-toque { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between;
   background: linear-gradient(rgba(4,6,14,.7), rgba(4,6,14,0) 28%, rgba(4,6,14,0) 66%, rgba(4,6,14,.8));
   opacity: 0; pointer-events: none; transition: opacity .2s; }
-body.toque #player-toque { display: flex; }
+body.toque #player-toque, #player.modo-yt #player-toque, #player.modo-embed #player-toque { display: flex; }
 body.toque #player-info { display: none; }
 /* no celular a mensagem fica abaixo dos botões, para não cobri-los */
 body.toque #player-msg { top: auto; bottom: 96px; transform: translateX(-50%); max-width: 92%; z-index: 3; }
@@ -275,6 +280,23 @@ body.toque #player-msg { top: auto; bottom: 96px; transform: translateX(-50%); m
   padding: 12px max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 #pt-barra { flex: 1; min-width: 0; accent-color: var(--destaque); height: 28px; }
 .pt-aovivo { color: var(--aovivo); font-weight: 800; letter-spacing: .06em; }
+/* PC com mouse: clique mostra os mesmos controles do celular */
+#player.mouse #player-toque { display: flex; }
+#player.mouse #player-info { display: none; }
+/* Cadeado: tela bloqueada */
+#player.bloqueado #player-toque { display: none !important; }
+#player-trava { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+#player-trava > * { opacity: 0; transition: opacity .25s; }
+#player-trava.visivel > * { opacity: 1; }
+#pt-desbloquear { width: 72px; height: 72px; background: var(--gradiente); border: 0; }
+#pt-desbloquear svg { width: 32px; height: 32px; }
+#player-trava { touch-action: none; -webkit-user-select: none; user-select: none; }
+#player-trava:not(.visivel) > * { pointer-events: none; }
+#pt-desbloquear { position: relative; overflow: hidden; -webkit-touch-callout: none; }
+#pt-desbloquear svg { position: relative; z-index: 1; }
+#pt-desbloquear::before { content: ''; position: absolute; inset: 0; background: rgba(255,255,255,.45); transform: scaleY(0); transform-origin: bottom; }
+#pt-desbloquear.segurando::before { transform: scaleY(1); transition: transform .9s linear; }
+.trava-dica { font-size: 14px; background: rgba(4,6,14,.7); padding: 6px 14px; border-radius: 999px; text-align: center; }
 @media (max-width: 560px) { .pt-texto span { display: none; } .pt-texto { padding: 0; width: 44px; } }
 
 /* ---------- TELAS MÉDIAS (tablet / notebook) ---------- */
@@ -332,7 +354,7 @@ body.toque #player-msg { top: auto; bottom: 96px; transform: translateX(-50%); m
   .card .nome { font-size: 13px; }
   .card .sub { font-size: 11.5px; }
   .card.focado { transform: none; }
-  .card.focado .capa { box-shadow: 0 0 0 2px #fff; }
+  .card.focado .capa { outline: 2px solid #fff; outline-offset: 1px; }
   .grade { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 10px; }
   .grade-canais { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }

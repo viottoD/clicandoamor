@@ -11,7 +11,10 @@ window.TMDB = (function () {
 
   let generos = null; // { filme: {id: nome}, serie: {...} }
 
-  function chave() { return ler('tmdbKey', ''); }
+  // Chave padrão do app (usada quando você não salvou uma sua em Ajustes)
+  const CHAVE_PADRAO = '0682607397d5628660b307d20446a1dd';
+  function chaveSalva() { return ler('tmdbKey', ''); }
+  function chave() { return chaveSalva() || CHAVE_PADRAO; }
   function definir(k) { gravar('tmdbKey', (k || '').trim()); }
 
   async function pedir(caminho, params = {}, k = chave()) {
@@ -111,5 +114,6 @@ window.TMDB = (function () {
 
   function limparCache() { gravar('tmdbCache', {}); }
 
-  return { chave, definir, testar, enriquecer, limparCache };
+  const imagem = (caminho, tam) => (caminho ? IMG + tam + caminho : '');
+  return { chave, chaveSalva, definir, testar, enriquecer, limparCache, pedir, carregarGeneros, imagem };
 })();

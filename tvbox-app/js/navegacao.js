@@ -14,9 +14,12 @@ window.Nav = (function () {
   }
 
   function candidatos() {
-    // Com uma janela aberta, só navega dentro dela
-    const raiz = document.querySelector('.modal-fundo:not(.oculto)') || document;
-    return [...raiz.querySelectorAll('.focusable')].filter(visivel);
+    // Só a tela aberta e o menu. Varrer o app inteiro a cada seta trava a TV box.
+    const modal = document.querySelector('.modal-fundo:not(.oculto)');
+    const raiz = modal || document.querySelector('.tela.ativa') || document;
+    const lista = [...raiz.querySelectorAll('.focusable')];
+    if (!modal) document.querySelectorAll('.topnav .focusable').forEach((el) => lista.push(el));
+    return lista.filter(visivel);
   }
 
   function focar(el, opts = {}) {
@@ -26,7 +29,7 @@ window.Nav = (function () {
     el.classList.add('focado');
     if (el.tagName === 'INPUT') el.focus();
     else if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
-    if (!opts.semRolagem) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    if (!opts.semRolagem) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
     el.dispatchEvent(new CustomEvent('foco', { bubbles: true }));
   }
 
@@ -58,7 +61,11 @@ window.Nav = (function () {
     const emInput = document.activeElement && document.activeElement.tagName === 'INPUT';
     const ehVoltar = VOLTAR.includes(e.key) || e.keyCode === 4 || e.keyCode === 10009;
 
-    if (interceptador && interceptador(e, ehVoltar)) { e.preventDefault(); return; }
+    if (interceptador) {
+      const r = interceptador(e, ehVoltar);
+      if (r === 'passar') return;            // tecla segue para o player embutido, sem mexer no app
+      if (r) { e.preventDefault(); return; }
+    }
 
     if (emInput) {
       const inp = document.activeElement;
