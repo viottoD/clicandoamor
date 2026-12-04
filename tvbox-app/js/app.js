@@ -403,14 +403,14 @@ window.App = (function () {
     },
 
     filmes() {
-      const generos = [...new Set(dados.filmes.map((f) => f.genero).filter(Boolean))];
-      return `<h1 class="titulo-secao">Filmes</h1>
-        <p class="sub-secao">${dados.filmes.length} filmes na sua biblioteca</p>
-        <div class="chips" id="generos">
-          <button class="chip focusable ativo" data-genero="">Todos</button>
-          ${generos.map((g) => `<button class="chip focusable" data-genero="${esc(g)}">${esc(g)}</button>`).join('')}
+      return `<div class="canais-layout">
+        <aside class="lateral"><div class="lateral-titulo">Grupos</div><div id="fm-grupos"></div></aside>
+        <div style="min-width:0">
+          <h1 class="titulo-secao" id="fm-titulo">Filmes</h1>
+          <p class="sub-secao" id="fm-sub">${dados.filmes.length} filmes</p>
+          <div class="grade" id="grade-filmes"></div>
         </div>
-        <div class="grade" id="grade-filmes"></div>`;
+      </div>`;
     },
 
     series() {
@@ -505,6 +505,17 @@ window.App = (function () {
           </div>
         </div>
         <div class="bloco">
+          <h2>Dublagem (OMDb)</h2>
+          <p>A OMDb diz o idioma do filme. Se for português, o app marca como <b>Dublado</b> e o grupo aparece em Filmes.
+          A chave é gratuita em <code>omdbapi.com</code>.</p>
+          <input class="campo focusable" id="campo-omdb" placeholder="Chave da OMDb" value="${esc(OMDB.chaveSalva())}" autocomplete="off">
+          <p id="omdb-status" style="margin-bottom:0">${OMDB.chaveSalva() ? 'Chave salva. O idioma é buscado ao abrir o filme.' : 'Usando a chave padrão. O idioma aparece ao abrir o filme.'}</p>
+          <div class="botoes">
+            <button class="btn btn-primario focusable" id="btn-salvar-omdb">Salvar chave</button>
+            <button class="btn btn-ghost focusable" id="btn-remover-omdb">Usar a padrão</button>
+          </div>
+        </div>
+        <div class="bloco">
           <h2>Arquivo de links</h2>
           <p>Para cadastrar muitos itens de uma vez, edite <code>tvbox-app/dados/conteudo.json</code> e troque cada <code>COLE_AQUI_...</code> pelo link.
           Ou rode <code>node servidor.js</code> no computador e use o painel <code>http://localhost:8080/admin.html</code>.</p>
@@ -549,7 +560,7 @@ window.App = (function () {
     if (nome === 'aovivo') montarAoVivo(opts.canalId, opts.focarConteudo !== false);
     if (nome === 'busca') ligarBusca();
     if (nome === 'config') ligarConfig();
-    if (nome === 'filmes') ligarGeneros();
+    if (nome === 'filmes') montarFilmes();
     if (nome === 'series') gradeEmLotes($('#grade-series'), dados.series, cardVod);
     if (opts.focarConteudo !== false && nome !== 'aovivo') setTimeout(() => Nav.primeiro('#tela-' + nome + ' .focusable'), 30);
   }
@@ -639,8 +650,9 @@ window.App = (function () {
     el.classList.add('ativa'); el.scrollTop = 0;
     telaAtual = 'detalhe';
     const fundo = item.fundo || item.capa;
-    const meta = [item.ano, item.genero, item.duracao].filter(Boolean);
+    const meta = [item.ano, item.genero, item.duracao, item.idioma].filter(Boolean);
     const ehSerie = item.tipo === 'serie';
+    const selo = item.dublado ? 'Dublado' : (ehSerie ? 'Série' : 'Filme');
     const fav = () => favoritos.tem(item.id) ? '✓ Na Minha lista' : '+ Minha lista';
     const cont = !ehSerie && progresso.get(item.id) > 10;
     el.innerHTML = `
@@ -650,7 +662,7 @@ window.App = (function () {
         <div class="det-conteudo">
           <div class="det-capa"${item.capa ? ` style="background-image:url('${urlCss(item.capa)}')"` : ''}>${item.capa ? '' : esc(item.titulo)}</div>
           <div class="det-info">
-            <div class="hero-selo">${ehSerie ? 'Série' : 'Filme'}</div>
+            <div class="hero-selo">${selo}</div>
             <h1 class="hero-titulo">${esc(item.titulo)}</h1>
             <div class="hero-meta">${item.nota ? `<span>★ ${esc(item.nota)}</span>` : ''}${meta.map((m) => `<span>${esc(m)}</span>`).join('')}${ehSerie ? `<span>${(item.temporadas || []).length} temporada(s)</span>` : ''}</div>
             <p class="descricao">${esc(item.descricao || '')}</p>
@@ -671,6 +683,7 @@ window.App = (function () {
       $('#btn-assistir', el).onclick = tocar;
       const bi = $('#btn-inicio', el);
       if (bi) bi.onclick = () => { progresso.set(item.id, 0, 1); tocar(); };
+      buscarDublagem(item, id, temporadaIni);
       setTimeout(() => Nav.focar($('#btn-assistir', el)), 30);
       return;
     }
@@ -698,6 +711,7 @@ window.App = (function () {
     };
     $('#temps', el).addEventListener('click', (e) => { const b = e.target.closest('[data-temp]'); if (b) mostrarTemp(+b.dataset.temp, true); });
     mostrarTemp(temporadaIni || 0, true);
+    buscarDublagem(item, id, temporadaIni);
     if (!(item.temporadas || []).length) {
       if (item.buscando) $('#eps', el).innerHTML = '<div class="vazio">Carregando temporadas…</div>';
       setTimeout(() => Nav.focar($('#btn-fav', el)), 30);
@@ -760,18 +774,59 @@ window.App = (function () {
     });
   }
 
-  function ligarGeneros() {
-    const pintar = (g) => {
-      const lista = dados.filmes.filter((f) => !g || f.genero === g);
-      gradeEmLotes($('#grade-filmes'), lista, cardVod);
-      if (!lista.length) $('#grade-filmes').innerHTML = vazioLinks('filme');
-    };
-    pintar('');
-    $('#generos').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-genero]'); if (!b) return;
-      $$('#generos .chip').forEach((c) => c.classList.toggle('ativo', c === b));
-      pintar(b.dataset.genero);
+  function ehDublado(f) {
+    if (f.dublado) return true;
+    return /\b(dublad[oa]s?|dual[aá]udio|nacional)\b/i.test((f.titulo || '') + ' ' + (f.genero || '') + ' ' + (f.idioma || ''));
+  }
+
+  function buscarDublagem(item, id, temporadaIni) {
+    if (!item || item.omdbOk || item.omdbBusca) return;
+    item.omdbBusca = OMDB.completar(item).then((mudou) => {
+      item.omdbOk = true;
+      if (mudou && telaAtual === 'detalhe' && detalheId === id) abrirDetalhe(id, temporadaIni);
+    }).catch(() => { item.omdbOk = true; });
+  }
+
+  function montarFilmes() {
+    const mapa = new Map();
+    dados.filmes.forEach((f) => {
+      const g = (f.genero || 'Outros').trim() || 'Outros';
+      if (!mapa.has(g)) mapa.set(g, []);
+      mapa.get(g).push(f);
     });
+    const grupos = [{ nome: 'Todos', filmes: dados.filmes }];
+    const dublados = dados.filmes.filter(ehDublado);
+    if (dublados.length) grupos.push({ nome: 'Dublado', filmes: dublados });
+    [...mapa.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'))
+      .forEach(([nome, filmes]) => grupos.push({ nome, filmes }));
+    const el = $('#fm-grupos');
+    if (!el) return;
+    el.innerHTML = grupos.map((g, i) => `<button class="cat focusable" data-grupo="${i}"><span>${esc(g.nome)}</span><span class="n">${g.filmes.length}</span></button>`).join('')
+      || '<div class="vazio">Nenhum filme.</div>';
+    let timer = null;
+    const selecionar = (i) => {
+      const g = grupos[i];
+      if (!g) return;
+      $$('.cat', el).forEach((b) => b.classList.toggle('ativo', +b.dataset.grupo === i));
+      $('#fm-titulo').textContent = g.nome === 'Todos' ? 'Filmes' : g.nome;
+      $('#fm-sub').textContent = g.filmes.length + (g.filmes.length === 1 ? ' filme' : ' filmes');
+      gradeEmLotes($('#grade-filmes'), g.filmes, cardVod);
+      if (!g.filmes.length) $('#grade-filmes').innerHTML = vazioLinks('filme');
+    };
+    el.addEventListener('foco', (e) => {
+      const b = e.target.closest('[data-grupo]');
+      if (!b) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => selecionar(+b.dataset.grupo), 180);
+    });
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-grupo]');
+      if (!b) return;
+      clearTimeout(timer);
+      selecionar(+b.dataset.grupo);
+      Nav.primeiro('#grade-filmes .focusable');
+    });
+    selecionar(0);
   }
 
   function ligarConfig() {
@@ -802,6 +857,19 @@ window.App = (function () {
       TMDB.limparCache(); await carregarDados(); toast('Buscando capas e sinopses…'); mostrar('config');
     };
     $('#btn-remover-tmdb').onclick = () => { TMDB.definir(''); recarregar('Chave removida'); };
+    $('#btn-salvar-omdb').onclick = async () => {
+      const k = $('#campo-omdb').value.trim();
+      if (!k) { toast('Cole a chave antes de salvar'); return; }
+      $('#omdb-status').textContent = 'Testando a chave…';
+      const r = await OMDB.testar(k);
+      if (!r.ok) { $('#omdb-status').textContent = r.erro; toast('Chave não aceita'); return; }
+      OMDB.definir(k);
+      OMDB.limparCache();
+      dados.filmes.forEach((f) => { f.omdbOk = false; f.omdbBusca = null; });
+      $('#omdb-status').textContent = 'Chave salva. O idioma é buscado ao abrir o filme.';
+      toast('Chave da OMDb salva');
+    };
+    $('#btn-remover-omdb').onclick = () => { OMDB.definir(''); OMDB.limparCache(); toast('Voltando para a chave padrão'); mostrar('config'); };
     $$('#arq-tipos [data-arq-tipo]').forEach((b) => { b.onclick = () => {
       tipoArquivo = b.dataset.arqTipo;
       $$('#arq-tipos .chip').forEach((c) => c.classList.toggle('ativo', c === b));
