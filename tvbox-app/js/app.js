@@ -508,8 +508,8 @@ window.App = (function () {
           <h2>Dublagem (OMDb)</h2>
           <p>A OMDb diz o idioma do filme. Se for português, o app marca como <b>Dublado</b> e o grupo aparece em Filmes.
           A chave é gratuita em <code>omdbapi.com</code>.</p>
-          <input class="campo focusable" id="campo-omdb" placeholder="Chave da OMDb" value="${esc(OMDB.chaveSalva())}" autocomplete="off">
-          <p id="omdb-status" style="margin-bottom:0">${OMDB.chaveSalva() ? 'Chave salva. O idioma é buscado ao abrir o filme.' : 'Usando a chave padrão. O idioma aparece ao abrir o filme.'}</p>
+          <input class="campo focusable" id="campo-omdb" placeholder="Chave da OMDb" value="${esc(OMDB.chave())}" autocomplete="off">
+          <p id="omdb-status" style="margin-bottom:0">${OMDB.chaveSalva() && OMDB.chaveSalva() !== '514b01aa' ? 'Chave salva. O idioma é buscado ao abrir o filme.' : 'Chave padrão ativa (514b01aa). O idioma aparece ao abrir o filme.'}</p>
           <div class="botoes">
             <button class="btn btn-primario focusable" id="btn-salvar-omdb">Salvar chave</button>
             <button class="btn btn-ghost focusable" id="btn-remover-omdb">Usar a padrão</button>
@@ -869,7 +869,7 @@ window.App = (function () {
       $('#omdb-status').textContent = 'Chave salva. O idioma é buscado ao abrir o filme.';
       toast('Chave da OMDb salva');
     };
-    $('#btn-remover-omdb').onclick = () => { OMDB.definir(''); OMDB.limparCache(); toast('Voltando para a chave padrão'); mostrar('config'); };
+    $('#btn-remover-omdb').onclick = () => { OMDB.usarPadrao(); OMDB.limparCache(); toast('Voltando para a chave padrão'); mostrar('config'); };
     $$('#arq-tipos [data-arq-tipo]').forEach((b) => { b.onclick = () => {
       tipoArquivo = b.dataset.arqTipo;
       $$('#arq-tipos .chip').forEach((c) => c.classList.toggle('ativo', c === b));

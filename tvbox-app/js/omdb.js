@@ -10,6 +10,7 @@ window.OMDB = (function () {
   function chaveSalva() { return ler('omdbKey', ''); }
   function chave() { return chaveSalva() || CHAVE_PADRAO; }
   function definir(k) { gravar('omdbKey', (k || '').trim()); }
+  if (!chaveSalva()) definir(CHAVE_PADRAO);
 
   function limpar(titulo) {
     let ano = '';
@@ -116,5 +117,7 @@ window.OMDB = (function () {
 
   function limparCache() { gravar('omdbCache', {}); }
 
-  return { chave, chaveSalva, definir, testar, completar, limparCache, portugues };
+  function usarPadrao() { definir(CHAVE_PADRAO); }
+
+  return { chave, chaveSalva, definir, usarPadrao, testar, completar, limparCache, portugues };
 })();
