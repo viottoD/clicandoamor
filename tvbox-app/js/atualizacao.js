@@ -23,6 +23,14 @@ window.Atualizacao = (function () {
 
   // Procura a versão mais nova nos Releases do GitHub: { numero, url }
   async function buscarUltima() {
+    const p = ponte();
+    if (p && p.buscarRelease) {
+      let j = {};
+      try { j = JSON.parse(p.buscarRelease() || '{}'); } catch (e) { j = { erro: 'rede' }; }
+      if (j.numero && j.url) return { numero: j.numero, url: j.url };
+      const erro = new Error(j.erro || 'rede');
+      throw erro;
+    }
     const c = cfg();
     const texto = await Fontes.baixar('https://api.github.com/repos/' + c.repositorio + '/releases?per_page=20', 20000);
     let melhor = null;
@@ -39,7 +47,12 @@ window.Atualizacao = (function () {
     if (manual) App.toast('Procurando atualização…');
     let ultima;
     try { ultima = await buscarUltima(); }
-    catch { if (manual) App.toast('Não consegui falar com o GitHub. Confira a internet.'); return; }
+    catch (e) {
+      if (manual) App.toast(e && e.message === 'limite'
+        ? 'O GitHub limitou as consultas. Espere um pouco e tente de novo.'
+        : 'Não consegui falar com o GitHub. Confira a internet.');
+      return;
+    }
     if (!ultima || ultima.numero <= versaoInstalada()) { if (manual) App.toast('Você já está na versão mais nova (v' + versaoInstalada() + ').'); return; }
     novidade = ultima;
     mostrarJanela('Tem uma versão nova do Click: <b>v' + ultima.numero + '</b>. Você está na v' + versaoInstalada() + '.'

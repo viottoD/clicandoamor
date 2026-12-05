@@ -725,6 +725,86 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Versão mais nova publicada no GitHub. O pedido sai pelo Android, não pelo navegador do app. */
+        @JavascriptInterface
+        public String buscarRelease() {
+            String peloSite = releasePeloSite();
+            if (peloSite != null) return peloSite;
+            return releasePelaApi();
+        }
+
+        private String releasePeloSite() {
+            java.net.HttpURLConnection c = null;
+            try {
+                java.net.URL u = new java.net.URL("https://github.com/viottoD/clicandoamor/releases/latest");
+                c = (java.net.HttpURLConnection) u.openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(12000);
+                c.setRequestProperty("User-Agent", "Click");
+                c.setRequestProperty("Accept", "text/html");
+                c.getResponseCode();
+                String loc = c.getHeaderField("Location");
+                if (loc == null) return null;
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("clictv-v(\\d+)").matcher(loc);
+                if (!m.find()) return null;
+                int n = Integer.parseInt(m.group(1));
+                String url = "https://github.com/viottoD/clicandoamor/releases/download/clictv-v" + n + "/ClicTV.apk";
+                return "{\"numero\":" + n + ",\"url\":\"" + url + "\"}";
+            } catch (Exception e) {
+                return null;
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+
+        private String releasePelaApi() {
+            java.net.HttpURLConnection c = null;
+            try {
+                java.net.URL u = new java.net.URL("https://api.github.com/repos/viottoD/clicandoamor/releases?per_page=20");
+                c = (java.net.HttpURLConnection) u.openConnection();
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(15000);
+                c.setRequestProperty("User-Agent", "Click");
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                int code = c.getResponseCode();
+                if (code == 403 || code == 429) return "{\"erro\":\"limite\"}";
+                if (code < 200 || code >= 300) return "{\"erro\":\"http\"}";
+                java.io.InputStream in = c.getInputStream();
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+                org.json.JSONArray arr = new org.json.JSONArray(out.toString("UTF-8"));
+                int melhor = 0;
+                String url = "";
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject r = arr.getJSONObject(i);
+                    if (r.optBoolean("draft")) continue;
+                    String tag = r.optString("tag_name", "");
+                    if (!tag.startsWith("clictv-v")) continue;
+                    int num;
+                    try { num = Integer.parseInt(tag.substring("clictv-v".length())); } catch (Exception e) { continue; }
+                    org.json.JSONArray assets = r.optJSONArray("assets");
+                    if (assets == null) continue;
+                    for (int j = 0; j < assets.length(); j++) {
+                        org.json.JSONObject a = assets.getJSONObject(j);
+                        if ("ClicTV.apk".equals(a.optString("name")) && num > melhor) {
+                            melhor = num;
+                            url = a.optString("browser_download_url");
+                        }
+                    }
+                }
+                if (melhor == 0 || url.isEmpty()) return "{\"erro\":\"sem\"}";
+                return "{\"numero\":" + melhor + ",\"url\":" + org.json.JSONObject.quote(url) + "}";
+            } catch (Exception e) {
+                return "{\"erro\":\"rede\"}";
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+
         /** Baixa o APK novo e, ao terminar, abre a tela "Instalar" do Android.
          *  Devolve "baixando", "permissao" (falta liberar "Instalar apps desconhecidos") ou o erro. */
         @JavascriptInterface
