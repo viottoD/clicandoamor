@@ -47,7 +47,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-import androidx.mediarouter.app.MediaRouteChooserDialog;
+import androidx.mediarouter.media.MediaRouter;
 import androidx.mediarouter.media.MediaRouteSelector;
 
 import com.google.android.gms.cast.MediaInfo;
@@ -98,6 +98,10 @@ public class MainActivity extends AppCompatActivity {
     private boolean castAoVivo;
     private volatile String fluxoUrl;
     private volatile String faixasJson = "[]";
+    private MediaRouteSelector seletorCast;
+    private MediaRouter.Callback buscaRotas;
+    private FrameLayout painelTvs;
+    private LinearLayout listaTvs;
     private BroadcastReceiver fimDownload;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -250,6 +254,7 @@ public class MainActivity extends AppCompatActivity {
                 // Scripts de redes de pop-up/anúncio: nem chegam a carregar
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                    guardarFluxo(r.getUrl());
                     if (r.isForMainFrame() || !ehRedeDeAnuncio(r.getUrl())) return null;
                     return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
                 }
@@ -599,9 +604,42 @@ public class MainActivity extends AppCompatActivity {
             CastContext.getSharedInstance(this).getSessionManager()
                     .addSessionManagerListener(castOuvinte, CastSession.class);
             castDisponivel = true;
+            ligarBuscaTvs();
         } catch (Exception e) {
             castDisponivel = false;
         }
+    }
+
+    /** O player é uma página. A TV só toca arquivo. Guarda o .m3u8 ou .mp4 que a página pedir. */
+    private void guardarFluxo(Uri u) {
+        if (u == null || ehRedeDeAnuncio(u)) return;
+        String s = u.toString();
+        if (!s.startsWith("http") || !ehArquivoDeVideo(s)) return;
+        String baixo = s.toLowerCase();
+        if (baixo.contains(".ts")) return;
+        boolean playlist = baixo.contains("m3u8") || baixo.contains(".mpd");
+        if (!playlist && fluxoUrl != null) {
+            String atual = fluxoUrl.toLowerCase();
+            if (atual.contains("m3u8") || atual.contains(".mpd")) return;
+        }
+        fluxoUrl = s;
+    }
+
+    private void ligarBuscaTvs() {
+        if (seletorCast == null) {
+            seletorCast = new MediaRouteSelector.Builder()
+                    .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
+                    .build();
+        }
+        if (buscaRotas == null) {
+            buscaRotas = new MediaRouter.Callback() {
+                @Override public void onRouteAdded(MediaRouter router, MediaRouter.RouteInfo route) { runOnUiThread(() -> { if (painelTvs != null) desenharRotas(); }); }
+                @Override public void onRouteRemoved(MediaRouter router, MediaRouter.RouteInfo route) { runOnUiThread(() -> { if (painelTvs != null) desenharRotas(); }); }
+                @Override public void onRouteChanged(MediaRouter router, MediaRouter.RouteInfo route) { runOnUiThread(() -> { if (painelTvs != null) desenharRotas(); }); }
+            };
+        }
+        MediaRouter.getInstance(this).addCallback(seletorCast, buscaRotas,
+                MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY | MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN);
     }
 
     private static boolean ehArquivoDeVideo(String url) {
@@ -623,21 +661,84 @@ public class MainActivity extends AppCompatActivity {
         try {
             CastSession atual = CastContext.getSharedInstance(this).getSessionManager().getCurrentCastSession();
             if (atual != null && atual.isConnected()) { enviarParaTv(atual); return; }
-            MediaRouteSelector selector = new MediaRouteSelector.Builder()
-                    .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
-                    .build();
-            // A janela precisa da Activity. Um tema solto não tem tela e o Android descarta o diálogo.
-            MediaRouteChooserDialog dialog = new MediaRouteChooserDialog(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog);
-            dialog.setRouteSelector(selector);
-            dialog.setTitle("Transmitir só o vídeo");
-            dialog.show();
-        } catch (Exception e) {
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle("Transmitir")
-                    .setMessage("Não consegui abrir a lista de TVs. Confira se o celular e a TV estão na mesma rede Wi-Fi.")
-                    .setPositiveButton("Ok", null)
-                    .show();
+        } catch (Exception e) { /* segue para a lista */ }
+        if (!castDisponivel) {
+            aviso("Este aparelho não tem o serviço do Google para achar a TV.");
+            return;
         }
+        ligarBuscaTvs();
+        mostrarListaTvs();
+    }
+
+    private void mostrarListaTvs() {
+        if (painelTvs != null) raiz.removeView(painelTvs);
+        float dp = getResources().getDisplayMetrics().density;
+        painelTvs = new FrameLayout(this);
+        painelTvs.setBackgroundColor(Color.parseColor("#CC090C16"));
+        painelTvs.setClickable(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) painelTvs.setElevation(2000f * dp);
+
+        LinearLayout cartao = new LinearLayout(this);
+        cartao.setOrientation(LinearLayout.VERTICAL);
+        cartao.setBackgroundColor(Color.parseColor("#15192C"));
+        int p = (int) (22 * dp);
+        cartao.setPadding(p, p, p, p);
+        cartao.addView(textoFixo("Transmitir", Color.WHITE, 22, true));
+        TextView sub = textoFixo("Só o vídeo. A tela do celular não vai.", Color.parseColor("#9AA3C2"), 14, false);
+        sub.setPadding(0, (int) (6 * dp), 0, (int) (14 * dp));
+        cartao.addView(sub);
+
+        listaTvs = new LinearLayout(this);
+        listaTvs.setOrientation(LinearLayout.VERTICAL);
+        cartao.addView(listaTvs);
+
+        Button fechar = new Button(this);
+        fechar.setText("Fechar");
+        fechar.setAllCaps(false);
+        fechar.setTextColor(Color.WHITE);
+        fechar.setOnClickListener(v -> fecharListaTvs());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = (int) (12 * dp);
+        cartao.addView(fechar, lp);
+
+        FrameLayout.LayoutParams caixa = new FrameLayout.LayoutParams((int) (340 * dp), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        painelTvs.addView(cartao, caixa);
+        raiz.addView(painelTvs, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        painelTvs.bringToFront();
+        desenharRotas();
+    }
+
+    private void desenharRotas() {
+        if (listaTvs == null || seletorCast == null) return;
+        listaTvs.removeAllViews();
+        float dp = getResources().getDisplayMetrics().density;
+        int n = 0;
+        for (MediaRouter.RouteInfo route : MediaRouter.getInstance(this).getRoutes()) {
+            if (route == null || route.isDefaultOrBluetooth() || !route.matchesSelector(seletorCast)) continue;
+            n++;
+            Button b = new Button(this);
+            b.setAllCaps(false);
+            b.setText(route.getName());
+            b.setTextColor(Color.WHITE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#7C5CFF")));
+            final String id = route.getId();
+            b.setOnClickListener(v -> {
+                for (MediaRouter.RouteInfo r : MediaRouter.getInstance(this).getRoutes()) {
+                    if (id.equals(r.getId())) { r.select(); break; }
+                }
+                fecharListaTvs();
+                aviso("Conectando na TV. Vai só o vídeo.");
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = (int) (8 * dp);
+            listaTvs.addView(b, lp);
+        }
+        if (n == 0) listaTvs.addView(textoFixo("Procurando TVs na mesma rede Wi-Fi…", Color.parseColor("#9AA3C2"), 15, false));
+    }
+
+    private void fecharListaTvs() {
+        if (painelTvs != null) { raiz.removeView(painelTvs); painelTvs = null; listaTvs = null; }
+        if (buscaRotas != null) MediaRouter.getInstance(this).removeCallback(buscaRotas);
     }
 
     private void enviarParaTv(CastSession sessao) {
@@ -738,7 +839,7 @@ public class MainActivity extends AppCompatActivity {
             castUrl = alvo;
             tentativasEnvio = 0;
             castTitulo = (titulo == null || titulo.trim().isEmpty()) ? "Click" : titulo.trim();
-            castAoVivo = aoVivo || ehAoVivo(alvo);
+            castAoVivo = aoVivo || (alvo != null && ehAoVivo(alvo));
             runOnUiThread(MainActivity.this::abrirSeletorCast);
             return "ok";
         }
