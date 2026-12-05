@@ -215,6 +215,8 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 #player-yt, #player-embed { position: absolute; inset: 0; background: #000; }
 #player-yt iframe, #player-embed iframe { width: 100%; height: 100%; border: 0; display: block; }
+/* O toque na imagem do canal não chega no player de fora (ele pausaria). Voltar continua em cima. */
+#player.modo-embed #player-embed::after { content: ""; position: absolute; inset: 0; z-index: 2; }
 /* YouTube/embed: os controles são os da própria página; do ClicTV fica só a barra de cima (voltar/título) */
 #player.modo-yt #player-toque, #player.modo-embed #player-toque { opacity: 1; pointer-events: none; background: none; justify-content: flex-start; }
 #player.modo-yt #player-toque .pt-topo, #player.modo-embed #player-toque .pt-topo { pointer-events: auto; }

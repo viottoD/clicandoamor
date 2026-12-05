@@ -158,31 +158,41 @@
   }
 
   // ---------- play automático ----------
-  // Nos primeiros 40s da página: dá play no vídeo parado e aperta o botão grande de play do player.
-  // Depois que o vídeo tocou uma vez, para de insistir (para não brigar com quem pausar de propósito).
+  // Dá play no vídeo parado e aperta o botão grande de play.
+  // A tela preta (anúncio) pode durar mais de 40s: quando ela acaba, a contagem recomeça,
+  // senão o canal fica parado esperando o usuário apertar play.
   const BOTOES_PLAY = ['.jw-display-icon-display', '.jw-icon-display', '.vjs-big-play-button', '.plyr__control--overlaid',
     '.fp-play', '.fp-ui', '.play-wrapper', '.player-poster', '.media-control-button[data-play]', '.ytp-large-play-button',
     '.fluid_initial_play', '.mejs__overlay-play', '.dplayer-mobile-play', '.big-play', '.play-button', '.btn-play', '#play',
-    '[aria-label="Play" i]', '[aria-label="Reproduzir" i]', '[title="Play" i]'];
+    '[aria-label="Play" i]', '[aria-label="Reproduzir" i]', '[title="Play" i]', '[class*="big-play" i]', '[class*="bigplay" i]'];
   const inicio = Date.now();
-  let jaTocou = false, ultimoPlay = 0, conteudoAvisado = false;
+  let jaTocou = false, ultimoPlay = 0, conteudoAvisado = false, fimAnuncio = 0;
+  function ehConteudo(v) {
+    if (!v || v.paused || v.ended || v.readyState < 2 || !visivel(v)) return false;
+    return !isFinite(v.duration) || v.duration <= 0 || v.duration > 180;
+  }
   function darPlay() {
-    if (jaTocou || EH_FRAME_ANUNCIO || Date.now() - inicio > 40000 || Date.now() - ultimoPlay < 1500) return;
+    const depoisDoAnuncio = fimAnuncio && Date.now() - fimAnuncio < 25000;
+    if (jaTocou || EH_FRAME_ANUNCIO) return;
+    if (!depoisDoAnuncio && Date.now() - inicio > 45000) return;
+    if (Date.now() - ultimoPlay < 1200) return;
     ultimoPlay = Date.now();
     const videos = [...document.querySelectorAll('video')];
-    let tentou = false;
     videos.forEach((v) => {
       if (v.paused && !v.ended && (v.currentSrc || v.src || v.querySelector('source'))) {
-        tentou = true;
         const p = v.play();
-        if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); }); // aparelho exige sem som: toca mudo
+        if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); });
       }
     });
-    if (tentou && videos.some((v) => !v.paused)) return;
+    if (videos.some(ehConteudo)) return;
     for (const sel of BOTOES_PLAY) {
       let el = null;
       try { el = document.querySelector(sel); } catch (e) { continue; }
-      if (el && visivel(el)) { clicar(el); return; }
+      if (!el || !visivel(el)) continue;
+      const t = (el.textContent || el.getAttribute('aria-label') || '').trim();
+      if (/pausa|pause/i.test(t)) continue;
+      clicar(el);
+      return;
     }
   }
 
@@ -203,7 +213,15 @@
     if (agora !== emAnuncio) {
       emAnuncio = agora;
       telaPreta(agora);
-      if (!agora) { semSom(false); voltarVelocidade(); botaoFocado = null; }
+      if (!agora) {
+        semSom(false);
+        voltarVelocidade();
+        botaoFocado = null;
+        jaTocou = false;
+        fimAnuncio = Date.now();
+        ultimoPlay = 0;
+        darPlay();
+      }
     }
     let pronto = null;
     if (agora) {
@@ -226,7 +244,7 @@
     if (ponte && ponte.anuncio) { try { ponte.anuncio(id, agora, !!pronto); } catch (e) {} }
 
     if (!agora) {
-      if (videoTocando()) {
+      if ([...document.querySelectorAll('video')].some(ehConteudo)) {
         jaTocou = true;
         // avisa o app que o canal começou: some a tela de carregando
         if (!conteudoAvisado && !EH_FRAME_ANUNCIO && ponte && ponte.conteudo) { conteudoAvisado = true; try { ponte.conteudo(id); } catch (e) {} }
@@ -235,6 +253,25 @@
       }
     }
   }
+
+  // Toque na tela do player não pode pausar. Se o player pausar por causa do clique, o vídeo volta.
+  let toqueNaTela = 0;
+  document.addEventListener('pointerup', (e) => {
+    const el = e.target;
+    if (!el || !el.closest) return;
+    const rotulo = ((el.getAttribute && (el.getAttribute('aria-label') || '')) + ' ' + (el.textContent || '')).trim();
+    const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 999 };
+    if (r.width < 140 && /pausa|pause|parar/i.test(rotulo)) return;
+    if (el.closest('[data-clictv-pular]')) return;
+    toqueNaTela = Date.now();
+  }, true);
+  document.addEventListener('pause', (e) => {
+    const v = e.target;
+    if (!v || v.tagName !== 'VIDEO' || v.ended) return;
+    if (Date.now() - toqueNaTela > 700) return;
+    const p = v.play();
+    if (p && p.catch) p.catch(() => {});
+  }, true);
 
   // Controle remoto: OK aperta o botão de pular quando ele está ativo
   document.addEventListener('keydown', (e) => {

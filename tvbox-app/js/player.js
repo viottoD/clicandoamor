@@ -377,7 +377,12 @@ window.Player = (function () {
     $('pt-ico-play').classList.toggle('oculto', !video.paused);
   }
   video.addEventListener('play', iconePlay);
-  video.addEventListener('pause', () => { iconePlay(); if (ehToque()) mostrarToque(); });
+  let toqueNaTela = 0;
+  video.addEventListener('pause', () => {
+    iconePlay();
+    if (ehToque()) mostrarToque();
+    if (Date.now() - toqueNaTela < 700 && !video.ended) video.play().catch(() => {});
+  });
   video.addEventListener('timeupdate', () => {
     if (aoVivo || !video.duration || arrastando) return;
     $('pt-barra').value = Math.round(video.currentTime / video.duration * 1000);
@@ -492,6 +497,10 @@ window.Player = (function () {
     if (document.visibilityState === 'visible' && querAcesa) manterTelaAcesa(true);
   });
 
+  $('player').addEventListener('pointerup', (e) => {
+    if (e.target.closest('.pt-btn, #pt-barra, #pt-desbloquear')) return;
+    toqueNaTela = Date.now();
+  }, true);
   $('player').addEventListener('click', (e) => {
     if (bloqueado) {
       // tela bloqueada: só o cadeado responde
