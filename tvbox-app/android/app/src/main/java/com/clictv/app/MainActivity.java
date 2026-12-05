@@ -620,15 +620,20 @@ public class MainActivity extends Activity {
         try {
             CastSession atual = CastContext.getSharedInstance(this).getSessionManager().getCurrentCastSession();
             if (atual != null && atual.isConnected()) { enviarParaTv(atual); return; }
-            android.content.Context tema = new androidx.appcompat.view.ContextThemeWrapper(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog);
             MediaRouteSelector selector = new MediaRouteSelector.Builder()
                     .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
                     .build();
-            MediaRouteChooserDialog dialog = new MediaRouteChooserDialog(tema);
+            // A janela precisa da Activity. Um tema solto não tem tela e o Android descarta o diálogo.
+            MediaRouteChooserDialog dialog = new MediaRouteChooserDialog(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog);
             dialog.setRouteSelector(selector);
+            dialog.setTitle("Transmitir só o vídeo");
             dialog.show();
         } catch (Exception e) {
-            aviso("Não consegui procurar a TV.");
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Transmitir")
+                    .setMessage("Não consegui abrir a lista de TVs. Confira se o celular e a TV estão na mesma rede Wi-Fi.")
+                    .setPositiveButton("Ok", null)
+                    .show();
         }
     }
 
@@ -701,9 +706,23 @@ public class MainActivity extends Activity {
             String alvo = url;
             if (embed && !ehArquivoDeVideo(url)) {
                 if (fluxoUrl != null && fluxoUrl.startsWith("http")) alvo = fluxoUrl;
-                else return "semfluxo";
+                else {
+                    runOnUiThread(() -> new android.app.AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Transmitir")
+                            .setMessage("O vídeo ainda não liberou o arquivo para a TV. Espere a imagem aparecer e toque em Transmitir de novo.")
+                            .setPositiveButton("Ok", null)
+                            .show());
+                    return "semfluxo";
+                }
             }
-            if (!castDisponivel) return "sem";
+            if (!castDisponivel) {
+                runOnUiThread(() -> new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Transmitir")
+                        .setMessage("Este aparelho não tem o serviço do Google para achar a TV. O Click não espelha a tela.")
+                        .setPositiveButton("Ok", null)
+                        .show());
+                return "sem";
+            }
             castUrl = alvo;
             castTitulo = (titulo == null || titulo.trim().isEmpty()) ? "Click" : titulo.trim();
             castAoVivo = aoVivo || ehAoVivo(alvo);

@@ -414,9 +414,14 @@ window.App = (function () {
     },
 
     series() {
-      return `<h1 class="titulo-secao">Séries</h1>
-        <p class="sub-secao">${dados.series.length} séries na sua biblioteca</p>
-        <div class="grade" id="grade-series"></div>`;
+      return `<div class="canais-layout">
+        <aside class="lateral"><div class="lateral-titulo">Grupos</div><div id="sr-grupos"></div></aside>
+        <div style="min-width:0">
+          <h1 class="titulo-secao" id="sr-titulo">Séries</h1>
+          <p class="sub-secao" id="sr-sub">${dados.series.length} séries</p>
+          <div class="grade" id="grade-series"></div>
+        </div>
+      </div>`;
     },
 
     favoritos() {
@@ -560,8 +565,8 @@ window.App = (function () {
     if (nome === 'aovivo') montarAoVivo(opts.canalId, opts.focarConteudo !== false);
     if (nome === 'busca') ligarBusca();
     if (nome === 'config') ligarConfig();
-    if (nome === 'filmes') montarFilmes();
-    if (nome === 'series') gradeEmLotes($('#grade-series'), dados.series, cardVod);
+    if (nome === 'filmes') montarGrupos('filmes');
+    if (nome === 'series') montarGrupos('series');
     if (opts.focarConteudo !== false && nome !== 'aovivo') setTimeout(() => Nav.primeiro('#tela-' + nome + ' .focusable'), 30);
   }
 
@@ -650,7 +655,9 @@ window.App = (function () {
     el.classList.add('ativa'); el.scrollTop = 0;
     telaAtual = 'detalhe';
     const fundo = item.fundo || item.capa;
-    const meta = [item.ano, item.genero, item.duracao, item.idioma ? 'Idioma: ' + item.idioma : ''].filter(Boolean);
+    const idiomas = String(item.idioma || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const escolhido = (store.get('idiomaEscolhido', {})[item.id]) || '';
+    const meta = [item.ano, item.genero, item.duracao].filter(Boolean);
     const ehSerie = item.tipo === 'serie';
     const selo = item.dublado ? 'Dublado' : (ehSerie ? 'Série' : 'Filme');
     const fav = () => favoritos.tem(item.id) ? '✓ Na Minha lista' : '+ Minha lista';
@@ -665,6 +672,7 @@ window.App = (function () {
             <div class="hero-selo">${selo}</div>
             <h1 class="hero-titulo">${esc(item.titulo)}</h1>
             <div class="hero-meta">${item.nota ? `<span>★ ${esc(item.nota)}</span>` : ''}${meta.map((m) => `<span>${esc(m)}</span>`).join('')}${ehSerie ? `<span>${(item.temporadas || []).length} temporada(s)</span>` : ''}</div>
+            ${idiomas.length ? `<div class="chips" id="det-idiomas">${idiomas.map((n) => `<button class="chip focusable${n === escolhido ? ' ativo' : ''}" data-idioma="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : `<p class="sub-secao">${item.omdbOk ? 'A OMDb não informou o idioma deste título.' : 'Buscando idiomas…'}</p>`}
             <p class="descricao">${esc(item.descricao || '')}</p>
             <div class="botoes">
               ${ehSerie ? '' : `<button class="btn btn-play focusable" id="btn-assistir">▶ ${cont ? 'Continuar' : 'Assistir'}</button>`}
@@ -676,6 +684,16 @@ window.App = (function () {
       </section>
       ${ehSerie ? `<div class="chips" id="temps">${(item.temporadas || []).map((t, i) => `<button class="chip focusable" data-temp="${i}">Temporada ${esc(t.numero)}</button>`).join('')}</div>
         <div class="episodios" id="eps"></div>` : ''}`;
+
+    const caixaIdioma = $('#det-idiomas', el);
+    if (caixaIdioma) caixaIdioma.onclick = (e) => {
+      const b = e.target.closest('[data-idioma]');
+      if (!b) return;
+      const mapa = store.get('idiomaEscolhido', {});
+      mapa[item.id] = b.dataset.idioma;
+      store.set('idiomaEscolhido', mapa);
+      abrirDetalhe(id, temporadaIni);
+    };
 
     $('#btn-fav', el).onclick = (e) => { favoritos.alternar(item.id); e.currentTarget.textContent = fav(); };
     if (!ehSerie) {
@@ -787,47 +805,78 @@ window.App = (function () {
     }).catch(() => { item.omdbOk = true; });
   }
 
-  function montarFilmes() {
+  function idiomasDe(item) {
+    return String(item && item.idioma || '').split(',').map((s) => s.trim()).filter(Boolean);
+  }
+
+  function montarGrupos(tela) {
+    const serie = tela === 'series';
+    const lista = serie ? dados.series : dados.filmes;
+    const box = serie ? $('#sr-grupos') : $('#fm-grupos');
+    const grade = serie ? $('#grade-series') : $('#grade-filmes');
+    const titulo = serie ? $('#sr-titulo') : $('#fm-titulo');
+    const sub = serie ? $('#sr-sub') : $('#fm-sub');
+    if (!box || !grade) return;
     const mapa = new Map();
-    dados.filmes.forEach((f) => {
+    const porIdioma = new Map();
+    lista.forEach((f) => {
       const g = (f.genero || 'Outros').trim() || 'Outros';
       if (!mapa.has(g)) mapa.set(g, []);
       mapa.get(g).push(f);
+      idiomasDe(f).forEach((idioma) => {
+        if (!porIdioma.has(idioma)) porIdioma.set(idioma, []);
+        porIdioma.get(idioma).push(f);
+      });
     });
-    const grupos = [{ nome: 'Todos', filmes: dados.filmes }];
-    const dublados = dados.filmes.filter(ehDublado);
-    if (dublados.length) grupos.push({ nome: 'Dublado', filmes: dublados });
+    const grupos = [{ nome: 'Todos', itens: lista }];
+    const dublados = lista.filter(ehDublado);
+    if (dublados.length) grupos.push({ nome: 'Dublado', itens: dublados });
+    [...porIdioma.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'))
+      .forEach(([nome, itens]) => grupos.push({ nome, itens }));
     [...mapa.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'))
-      .forEach(([nome, filmes]) => grupos.push({ nome, filmes }));
-    const el = $('#fm-grupos');
-    if (!el) return;
-    el.innerHTML = grupos.map((g, i) => `<button class="cat focusable" data-grupo="${i}"><span>${esc(g.nome)}</span><span class="n">${g.filmes.length}</span></button>`).join('')
-      || '<div class="vazio">Nenhum filme.</div>';
+      .forEach(([nome, itens]) => { if (!porIdioma.has(nome)) grupos.push({ nome, itens }); });
+    box.innerHTML = grupos.map((g, i) => `<button class="cat focusable" data-grupo="${i}"><span>${esc(g.nome)}</span><span class="n">${g.itens.length}</span></button>`).join('')
+      || '<div class="vazio">Nenhum título.</div>';
     let timer = null;
+    const unidade = serie ? ['série', 'séries'] : ['filme', 'filmes'];
     const selecionar = (i) => {
       const g = grupos[i];
       if (!g) return;
-      $$('.cat', el).forEach((b) => b.classList.toggle('ativo', +b.dataset.grupo === i));
-      $('#fm-titulo').textContent = g.nome === 'Todos' ? 'Filmes' : g.nome;
-      $('#fm-sub').textContent = g.filmes.length + (g.filmes.length === 1 ? ' filme' : ' filmes');
-      gradeEmLotes($('#grade-filmes'), g.filmes, cardVod);
-      if (!g.filmes.length) $('#grade-filmes').innerHTML = vazioLinks('filme');
+      $$('.cat', box).forEach((b) => b.classList.toggle('ativo', +b.dataset.grupo === i));
+      titulo.textContent = g.nome === 'Todos' ? (serie ? 'Séries' : 'Filmes') : g.nome;
+      sub.textContent = g.itens.length + ' ' + (g.itens.length === 1 ? unidade[0] : unidade[1]);
+      gradeEmLotes(grade, g.itens, cardVod);
+      if (!g.itens.length) grade.innerHTML = vazioLinks(serie ? 'série' : 'filme');
     };
-    el.addEventListener('foco', (e) => {
+    if (box._foco) box.removeEventListener('foco', box._foco);
+    box._foco = (e) => {
       const b = e.target.closest('[data-grupo]');
       if (!b) return;
       clearTimeout(timer);
       timer = setTimeout(() => selecionar(+b.dataset.grupo), 180);
-    });
-    el.addEventListener('click', (e) => {
+    };
+    box.addEventListener('foco', box._foco);
+    box.onclick = (e) => {
       const b = e.target.closest('[data-grupo]');
       if (!b) return;
       clearTimeout(timer);
       selecionar(+b.dataset.grupo);
-      Nav.primeiro('#grade-filmes .focusable');
-    });
+      Nav.primeiro('#' + grade.id + ' .focusable');
+    };
     selecionar(0);
+    pedirIdiomas(lista, tela);
   }
+
+  function pedirIdiomas(lista, tela) {
+    if (lista._pedido) return;
+    const falta = lista.filter((i) => i && !i.omdbOk && !i.omdbBusca).slice(0, 20);
+    if (!falta.length) return;
+    lista._pedido = true;
+    Promise.all(falta.map((item) => OMDB.completar(item).then(() => { item.omdbOk = true; }).catch(() => { item.omdbOk = true; })))
+      .then(() => { if (telaAtual === tela) montarGrupos(tela); });
+  }
+
+  function montarFilmes() { montarGrupos('filmes'); }
 
   function ligarConfig() {
     const recarregar = async (msg) => { toast('Carregando…'); await carregarDados(); toast(msg); mostrar('config'); };
