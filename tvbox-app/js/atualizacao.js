@@ -42,7 +42,7 @@ window.Atualizacao = (function () {
     catch { if (manual) App.toast('Não consegui falar com o GitHub. Confira a internet.'); return; }
     if (!ultima || ultima.numero <= versaoInstalada()) { if (manual) App.toast('Você já está na versão mais nova (v' + versaoInstalada() + ').'); return; }
     novidade = ultima;
-    mostrarJanela('Tem uma versão nova do ClicTV: <b>v' + ultima.numero + '</b>. Você está na v' + versaoInstalada() + '.'
+    mostrarJanela('Tem uma versão nova do Click: <b>v' + ultima.numero + '</b>. Você está na v' + versaoInstalada() + '.'
       + '<br><small>Seus links, favoritos e ajustes continuam salvos.</small>', true);
   }
 
@@ -59,7 +59,7 @@ window.Atualizacao = (function () {
     const r = ponte().atualizar(novidade.url);
     if (r === 'permissao') {
       mostrarJanela('Falta uma permissão: o Android abriu a tela <b>Instalar apps desconhecidos</b>.'
-        + '<br><small>Ative para o <b>ClicTV</b>, volte aqui e aperte <b>Atualizar agora</b> de novo.</small>', true);
+        + '<br><small>Ative para o <b>Click</b>, volte aqui e aperte <b>Atualizar agora</b> de novo.</small>', true);
       return;
     }
     if (r !== 'baixando') { aviso('falhou', r); return; }
@@ -81,7 +81,7 @@ window.Atualizacao = (function () {
     if (estado === 'instalando') {
       mostrarJanela('Download concluído. Confirme em <b>Instalar</b> na tela do Android.'
         + '<br><small>Se aparecer "App não instalado", o APK instalado hoje foi assinado com outra chave: '
-        + 'desinstale o ClicTV uma última vez e instale o novo. Daí em diante as atualizações entram por cima.</small>', false);
+        + 'desinstale o Click uma última vez e instale o novo. Daí em diante as atualizações entram por cima.</small>', false);
     } else {
       mostrarJanela('Não consegui baixar a atualização' + (detalhe ? ' (' + detalhe + ')' : '') + '.<br><small>Confira a internet e tente de novo.</small>', true);
     }

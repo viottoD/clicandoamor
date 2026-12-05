@@ -373,7 +373,7 @@ window.App = (function () {
           <div class="hero-fade"></div>
           <div class="hero-conteudo">
             <div class="hero-selo">${destaque ? 'Destaque' : 'Bem-vindo'}</div>
-            <h1 class="hero-titulo">${destaque ? esc(destaque.titulo) : 'ClicTV'}</h1>
+            <h1 class="hero-titulo">${destaque ? esc(destaque.titulo) : 'Click'}</h1>
             <div class="hero-meta">${destaque ? metaHtml(destaque) : ''}</div>
             <p class="hero-desc">${destaque ? esc(destaque.descricao || '') : 'Vá em Ajustes e cole o link da sua lista de TV, de filmes ou de séries.'}</p>
             <div class="botoes">
@@ -523,7 +523,7 @@ window.App = (function () {
         <div class="bloco">
           <h2>Atualização do app</h2>
           ${Atualizacao.noApp
-            ? `<p>Versão instalada: <b>v${Atualizacao.versaoInstalada()}</b>. O ClicTV procura versão nova sempre que abre e avisa quando tiver.</p>
+            ? `<p>Versão instalada: <b>v${Atualizacao.versaoInstalada()}</b>. O Click procura versão nova sempre que abre e avisa quando tiver.</p>
                <div class="botoes"><button class="btn btn-sec focusable" id="btn-atualizar-app">Procurar atualização</button></div>`
             : '<p>No site você usa sempre a versão mais nova. No APK, o app avisa e se atualiza sozinho.</p>'}
         </div>
