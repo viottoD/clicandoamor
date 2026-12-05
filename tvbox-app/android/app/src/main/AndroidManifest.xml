@@ -3,6 +3,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Atualizar o app por ele mesmo (o Android ainda pede confirmação em "Instalar") -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -17,6 +18,10 @@
         android:theme="@style/TemaClicTV"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
+
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.clictv.app.CastOptionsProvider" />
 
         <activity
             android:name=".MainActivity"

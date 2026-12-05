@@ -399,17 +399,23 @@ window.Player = (function () {
     arrastando = false;
   });
 
-  const INSTRUCOES_ESPELHAR = 'Para espelhar na TV:<br><small>Deslize o dedo de cima para baixo no celular e toque em <b>Transmitir</b>, <b>Espelhar tela</b> ou <b>Smart View</b>. A TV (ou o Chromecast) precisa estar na mesma rede Wi-Fi.</small>';
   function espelhar() {
-    if (window.AndroidApp && window.AndroidApp.espelhar) {
-      if (!window.AndroidApp.espelhar()) mostrarMsg(INSTRUCOES_ESPELHAR);
+    const it = lista[indice];
+    if (!it || !linkValido(it.url)) { mostrarMsg('Nada tocando para enviar à TV.'); return; }
+    const url = it.url.trim();
+    if (window.AndroidApp && window.AndroidApp.transmitir) {
+      const r = window.AndroidApp.transmitir(url, it.titulo || '', !!aoVivo, !!it.embed);
+      if (r === 'pagina') mostrarMsg('Este canal é uma página, não um arquivo de vídeo.<br><small>O Click não espelha a tela do celular. A TV só recebe link direto, como .m3u8 ou .mp4.</small>');
+      else if (r === 'sem') mostrarMsg('Este celular não tem o serviço do Google para mandar só o vídeo.<br><small>O Click não espelha mais a tela.</small>');
+      else if (r === 'vazio') mostrarMsg('Este item não tem um link para a TV.');
+      else mostrarMsg('Escolha a TV.<br><small>Vai só o vídeo do Click. A tela do celular não é transmitida.</small>');
       return;
     }
-    if (video.remote && video.remote.prompt) {
-      video.remote.prompt().catch(() => mostrarMsg(INSTRUCOES_ESPELHAR));
+    if (!it.embed && video.remote && video.remote.prompt) {
+      video.remote.prompt().catch(() => mostrarMsg('Não achei uma TV para receber só o vídeo.'));
       return;
     }
-    mostrarMsg(INSTRUCOES_ESPELHAR);
+    mostrarMsg('Transmitir manda só o vídeo, não a tela do celular.<br><small>No computador, use o botão Transmitir do Chrome com um link .m3u8 ou .mp4.</small>');
   }
 
   // Abre o link atual num navegador. No APK é o navegador DENTRO do player (não sai do app);

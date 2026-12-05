@@ -47,6 +47,18 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.mediarouter.app.MediaRouteChooserDialog;
+import androidx.mediarouter.media.MediaRouteSelector;
+
+import com.google.android.gms.cast.MediaInfo;
+import com.google.android.gms.cast.MediaLoadRequestData;
+import com.google.android.gms.cast.MediaMetadata;
+import com.google.android.gms.cast.CastMediaControlIntent;
+import com.google.android.gms.cast.framework.CastContext;
+import com.google.android.gms.cast.framework.CastSession;
+import com.google.android.gms.cast.framework.SessionManagerListener;
+import com.google.android.gms.cast.framework.media.RemoteMediaClient;
+
 /**
  * ClicTV: abre o app (pasta www dentro do APK) em tela cheia.
  * Como o app roda a partir de arquivos locais, o Android permite ler listas e vídeos
@@ -78,6 +90,10 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> arquivoEscolhido;
     private static final int PEDIDO_ARQUIVO = 7;
     private long downloadAtualizacao = -1;
+    private boolean castDisponivel;
+    private String castUrl;
+    private String castTitulo = "Click";
+    private boolean castAoVivo;
     private BroadcastReceiver fimDownload;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -163,6 +179,7 @@ public class MainActivity extends Activity {
         else web.loadUrl("file:///android_asset/www/index.html");
 
         esconderBarras();
+        iniciarCast();
     }
 
     /** Pop-up de anúncio: entrega uma janela invisível que é jogada fora assim que começa a carregar. */
@@ -538,6 +555,85 @@ public class MainActivity extends Activity {
         return !pm.hasSystemFeature("android.hardware.touchscreen"); // TV box sem tela de toque
     }
 
+    /** Chromecast: só o vídeo, nunca a tela do celular. */
+    private void iniciarCast() {
+        try {
+            CastContext.getSharedInstance(this).getSessionManager()
+                    .addSessionManagerListener(castOuvinte, CastSession.class);
+            castDisponivel = true;
+        } catch (Exception e) {
+            castDisponivel = false;
+        }
+    }
+
+    private static boolean ehArquivoDeVideo(String url) {
+        String u = url.toLowerCase();
+        return u.contains(".m3u8") || u.contains(".m3u") || u.contains(".mp4") || u.contains(".mpd") || u.contains(".webm") || u.contains(".mkv");
+    }
+
+    private static boolean ehAoVivo(String url) {
+        String u = url.toLowerCase();
+        return u.contains(".m3u8") || u.contains(".m3u") || u.contains(".mpd");
+    }
+
+    private void aviso(String msg) {
+        String seguro = msg.replace("\\", "\\\\").replace("'", "\\'");
+        web.post(() -> web.evaluateJavascript("window.App&&App.toast('" + seguro + "')", null));
+    }
+
+    private void abrirSeletorCast() {
+        try {
+            CastSession atual = CastContext.getSharedInstance(this).getSessionManager().getCurrentCastSession();
+            if (atual != null && atual.isConnected()) { enviarParaTv(atual); return; }
+            android.content.Context tema = new androidx.appcompat.view.ContextThemeWrapper(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog);
+            MediaRouteSelector selector = new MediaRouteSelector.Builder()
+                    .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
+                    .build();
+            MediaRouteChooserDialog dialog = new MediaRouteChooserDialog(tema);
+            dialog.setRouteSelector(selector);
+            dialog.show();
+        } catch (Exception e) {
+            aviso("Não consegui procurar a TV.");
+        }
+    }
+
+    private void enviarParaTv(CastSession sessao) {
+        if (castUrl == null) return;
+        RemoteMediaClient cliente = sessao.getRemoteMediaClient();
+        if (cliente == null) { aviso("A TV conectou, mas não aceitou o vídeo."); return; }
+        String u = castUrl.toLowerCase();
+        String tipo = "video/mp4";
+        int fluxo = castAoVivo ? MediaInfo.STREAM_TYPE_LIVE : MediaInfo.STREAM_TYPE_BUFFERED;
+        if (u.contains(".m3u8") || u.contains(".m3u")) { tipo = "application/x-mpegurl"; fluxo = MediaInfo.STREAM_TYPE_LIVE; }
+        else if (u.contains(".mpd")) tipo = "application/dash+xml";
+        else if (u.contains(".webm")) tipo = "video/webm";
+        MediaMetadata meta = new MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE);
+        meta.putString(MediaMetadata.KEY_TITLE, castTitulo);
+        try {
+            MediaInfo info = new MediaInfo.Builder(castUrl)
+                    .setStreamType(fluxo)
+                    .setContentType(tipo)
+                    .setMetadata(meta)
+                    .build();
+            cliente.load(new MediaLoadRequestData.Builder().setMediaInfo(info).setAutoplay(true).build());
+            aviso("Só o vídeo foi para a TV. A tela do celular não foi espelhada.");
+        } catch (Exception e) {
+            aviso("A TV não conseguiu abrir este vídeo.");
+        }
+    }
+
+    private final SessionManagerListener<CastSession> castOuvinte = new SessionManagerListener<CastSession>() {
+        @Override public void onSessionStarting(CastSession s) {}
+        @Override public void onSessionStarted(CastSession s, String id) { enviarParaTv(s); }
+        @Override public void onSessionStartFailed(CastSession s, int erro) { aviso("Não consegui conectar na TV."); }
+        @Override public void onSessionEnding(CastSession s) {}
+        @Override public void onSessionEnded(CastSession s, int erro) {}
+        @Override public void onSessionResuming(CastSession s, String id) {}
+        @Override public void onSessionResumed(CastSession s, boolean foiSuspensa) { enviarParaTv(s); }
+        @Override public void onSessionResumeFailed(CastSession s, int erro) {}
+        @Override public void onSessionSuspended(CastSession s, int razao) {}
+    };
+
     /** Funções que o app (JavaScript) pode chamar. */
     private class Ponte {
         @JavascriptInterface
@@ -563,26 +659,22 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** Abre a tela de "Transmitir / Espelhar tela" do Android. Devolve false se o aparelho não tiver. */
+        /** Não espelha a tela. Envia só o arquivo de vídeo para o Chromecast. */
         @JavascriptInterface
-        public boolean espelhar() {
-            String[] telas = {
-                    "android.settings.CAST_SETTINGS",
-                    "android.settings.WIFI_DISPLAY_SETTINGS",
-                    Settings.ACTION_WIRELESS_SETTINGS
-            };
-            for (String acao : telas) {
-                try {
-                    Intent i = new Intent(acao);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                    return true;
-                } catch (ActivityNotFoundException | SecurityException e) {
-                    // tenta a próxima
-                }
-            }
-            return false;
+        public String transmitir(String url, String titulo, boolean aoVivo, boolean embed) {
+            if (url == null || !url.startsWith("http")) return "vazio";
+            if (embed && !ehArquivoDeVideo(url)) return "pagina";
+            if (!castDisponivel) return "sem";
+            castUrl = url;
+            castTitulo = (titulo == null || titulo.trim().isEmpty()) ? "Click" : titulo.trim();
+            castAoVivo = aoVivo || ehAoVivo(url);
+            runOnUiThread(this::abrirSeletorCast);
+            return "ok";
         }
+
+        /** Versões antigas do botão. Não abre mais o espelhamento da tela. */
+        @JavascriptInterface
+        public boolean espelhar() { return false; }
 
         /** Número da versão instalada (o mesmo número do Release clictv-vN no GitHub). */
         @JavascriptInterface

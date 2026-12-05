@@ -220,8 +220,8 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 /* YouTube/embed: os controles são os da própria página; do ClicTV fica só a barra de cima (voltar/título) */
 #player.modo-yt #player-toque, #player.modo-embed #player-toque { opacity: 1; pointer-events: none; background: none; justify-content: flex-start; }
 #player.modo-yt #player-toque .pt-topo, #player.modo-embed #player-toque .pt-topo { pointer-events: auto; }
-#player.modo-yt #player-toque .pt-meio, #player.modo-yt #player-toque .pt-base, #player.modo-yt #pt-espelhar,
-#player.modo-embed #player-toque .pt-meio, #player.modo-embed #player-toque .pt-base, #player.modo-embed #pt-espelhar, #player.modo-embed #pt-navegador { display: none; }
+#player.modo-yt #player-toque .pt-meio, #player.modo-yt #player-toque .pt-base,
+#player.modo-embed #player-toque .pt-meio, #player.modo-embed #player-toque .pt-base, #player.modo-embed #pt-navegador { display: none; }
 #player.modo-yt #player-info .pi-barra, #player.modo-embed #player-info .pi-barra { display: none; }
 /* Embed/YouTube: as faixas do ClicTV não podem ficar por cima dos controles do player embutido */
 #player.modo-yt #player-info, #player.modo-embed #player-info,
