@@ -102,6 +102,13 @@ public class MainActivity extends AppCompatActivity {
     private MediaRouter.Callback buscaRotas;
     private FrameLayout painelTvs;
     private LinearLayout listaTvs;
+    private RedeTv rede;
+    private String enderecoApp = "";
+    private String castPagina;
+    private boolean castEmbed;
+    private boolean anuncioNaTela;
+    private long overlayDesde;
+    private final java.util.List<RedeTv.Aparelho> aparelhosLan = new java.util.ArrayList<>();
     private BroadcastReceiver fimDownload;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -188,6 +195,8 @@ public class MainActivity extends AppCompatActivity {
 
         esconderBarras();
         iniciarCast();
+        rede = new RedeTv(this);
+        rede.ligar(this::aoReceberDaRede);
     }
 
     /** Pop-up de anúncio: entrega uma janela invisível que é jogada fora assim que começa a carregar. */
@@ -399,14 +408,20 @@ public class MainActivity extends AppCompatActivity {
         boolean cortar = embedAberto() && !anuncios.isEmpty();
         long agora = SystemClock.uptimeMillis();
         if (cortar) anuncioAcabouEm = agora;
-        if (cortar) abriuEm = Math.max(abriuEm, agora - 5000); // tempo de anúncio não conta
+        if (cortar) abriuEm = Math.max(abriuEm, agora - 5000);
+        if (cortar) anuncioNaTela = true;
+        else if (anuncioNaTela) {
+            anuncioNaTela = false;
+            abriuEm = agora; // o tempo do anúncio não come a espera do play
+            if (embed != null) embed.evaluateJavascript("window.__clictvDepoisDoAnuncio&&__clictvDepoisDoAnuncio()", null);
+        } // tempo de anúncio não conta
         // sem sinal do vídeo em 20s: o app tenta o link reserva do canal; sem reserva, libera a tela para o usuário mexer
         if (esperandoConteudo && agora - abriuEm > 20000) {
             esperandoConteudo = false;
             web.evaluateJavascript("window.Player&&Player.embedSemVideo()", null);
         }
         // fica no carregando: antes do vídeo começar, durante o anúncio e um instante depois (evita piscar)
-        mostrarCarregando(embedAberto() && (esperandoConteudo || cortar || agora - anuncioAcabouEm < 1200));
+        mostrarCarregando(embedAberto() && (esperandoConteudo || cortar || agora - anuncioAcabouEm < 800));
         if (cortar == somCortado) return;
         somCortado = cortar;
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -447,13 +462,16 @@ public class MainActivity extends AppCompatActivity {
                 telaCarregando.bringToFront();
                 telaCarregando.setVisibility(View.VISIBLE);
             }
-            boolean pronto = !pularPronto.isEmpty();
-            if (!pronto) prontoDesde = 0;
-            else if (prontoDesde == 0) prontoDesde = SystemClock.uptimeMillis();
-            if (botaoPular != null) botaoPular.setVisibility(View.GONE);
+            if (overlayDesde == 0) overlayDesde = SystemClock.uptimeMillis();
+            boolean mostrarPular = SystemClock.uptimeMillis() - overlayDesde > 3000;
+            if (botaoPular != null) {
+                botaoPular.setVisibility(mostrarPular ? View.VISIBLE : View.GONE);
+                if (mostrarPular && !botaoPular.isFocused()) botaoPular.requestFocus();
+            }
         } else if (telaCarregando.getVisibility() == View.VISIBLE) {
             telaCarregando.setVisibility(View.GONE);
             botaoPular.setVisibility(View.GONE);
+            overlayDesde = 0;
             prontoDesde = 0;
             if (embedAberto()) embed.requestFocus();
         }
@@ -525,7 +543,10 @@ public class MainActivity extends AppCompatActivity {
         botaoPular.setPadding((int) (28 * dp), (int) (10 * dp), (int) (28 * dp), (int) (10 * dp));
         botaoPular.setVisibility(View.GONE);
         botaoPular.setFocusable(true);
-        botaoPular.setOnClickListener(v -> pedidosPular++);
+        botaoPular.setOnClickListener(v -> {
+            pedidosPular++;
+            if (embed != null) embed.evaluateJavascript("window.__clictvPular&&window.__clictvPular()", null);
+        });
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bp.topMargin = (int) (26 * dp);
         bp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -658,15 +679,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void abrirSeletorCast() {
-        try {
-            CastSession atual = CastContext.getSharedInstance(this).getSessionManager().getCurrentCastSession();
-            if (atual != null && atual.isConnected()) { enviarParaTv(atual); return; }
-        } catch (Exception e) { /* segue para a lista */ }
-        if (!castDisponivel) {
-            aviso("Este aparelho não tem o serviço do Google para achar a TV.");
-            return;
+        if (rede != null) {
+            enderecoApp = rede.urlDoApp();
+            rede.definirComando(castPagina != null ? castPagina : "", castTitulo, castAoVivo, castEmbed);
+            aparelhosLan.clear();
+            rede.procurar(lista -> runOnUiThread(() -> {
+                aparelhosLan.clear();
+                aparelhosLan.addAll(lista);
+                if (painelTvs != null) desenharRotas();
+            }));
         }
-        ligarBuscaTvs();
+        if (castDisponivel) ligarBuscaTvs();
         mostrarListaTvs();
     }
 
@@ -684,13 +707,15 @@ public class MainActivity extends AppCompatActivity {
         int p = (int) (22 * dp);
         cartao.setPadding(p, p, p, p);
         cartao.addView(textoFixo("Transmitir", Color.WHITE, 22, true));
-        TextView sub = textoFixo("Só o vídeo. A tela do celular não vai.", Color.parseColor("#9AA3C2"), 14, false);
+        TextView sub = textoFixo("Smart TVs na mesma rede Wi-Fi.", Color.parseColor("#9AA3C2"), 14, false);
         sub.setPadding(0, (int) (6 * dp), 0, (int) (14 * dp));
         cartao.addView(sub);
 
         listaTvs = new LinearLayout(this);
         listaTvs.setOrientation(LinearLayout.VERTICAL);
-        cartao.addView(listaTvs);
+        android.widget.ScrollView rolagem = new android.widget.ScrollView(this);
+        rolagem.addView(listaTvs);
+        cartao.addView(rolagem, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (300 * dp)));
 
         Button fechar = new Button(this);
         fechar.setText("Fechar");
@@ -709,36 +734,85 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void desenharRotas() {
-        if (listaTvs == null || seletorCast == null) return;
+        if (listaTvs == null) return;
         listaTvs.removeAllViews();
         float dp = getResources().getDisplayMetrics().density;
+        listaTvs.addView(textoFixo("O app na TV", Color.WHITE, 16, true));
+        String endereco = enderecoApp == null || enderecoApp.isEmpty() ? "Abrindo o endereço nesta rede…" : enderecoApp;
+        TextView url = textoFixo(endereco, Color.parseColor("#C9D0EA"), 15, false);
+        url.setPadding(0, (int) (4 * dp), 0, (int) (4 * dp));
+        url.setTextIsSelectable(true);
+        listaTvs.addView(url);
+        TextView dica = textoFixo("No navegador da smart TV, abra esse endereço. O Click entra lá com o que está tocando.", Color.parseColor("#9AA3C2"), 13, false);
+        dica.setSingleLine(false);
+        dica.setPadding(0, 0, 0, (int) (12 * dp));
+        listaTvs.addView(dica);
         int n = 0;
-        for (MediaRouter.RouteInfo route : MediaRouter.getInstance(this).getRoutes()) {
-            if (route == null || route.isDefaultOrBluetooth() || !route.matchesSelector(seletorCast)) continue;
+        for (RedeTv.Aparelho ap : aparelhosLan) {
+            if (!"click".equals(ap.tipo)) continue;
             n++;
-            Button b = new Button(this);
-            b.setAllCaps(false);
-            b.setText(route.getName());
-            b.setTextColor(Color.WHITE);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#7C5CFF")));
-            final String id = route.getId();
-            b.setOnClickListener(v -> {
-                for (MediaRouter.RouteInfo r : MediaRouter.getInstance(this).getRoutes()) {
-                    if (id.equals(r.getId())) { r.select(); break; }
-                }
+            listaTvs.addView(botaoTv(ap.nome + " · abrir o app", "#FF4F9A", () -> {
+                boolean ok = rede.enviarApp(ap, castPagina != null ? castPagina : castUrl, castTitulo, castAoVivo, castEmbed);
                 fecharListaTvs();
-                aviso("Conectando na TV. Vai só o vídeo.");
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = (int) (8 * dp);
-            listaTvs.addView(b, lp);
+                aviso(ok ? "O app foi para " + ap.nome + "." : "Não consegui abrir o app nessa TV.");
+            }), margemBotao(dp));
         }
-        if (n == 0) listaTvs.addView(textoFixo("Procurando TVs na mesma rede Wi-Fi…", Color.parseColor("#9AA3C2"), 15, false));
+        listaTvs.addView(textoFixo("Só o vídeo", Color.WHITE, 16, true));
+        if (seletorCast != null) {
+            for (MediaRouter.RouteInfo route : MediaRouter.getInstance(this).getRoutes()) {
+                if (route == null || route.isDefaultOrBluetooth() || !route.matchesSelector(seletorCast)) continue;
+                n++;
+                final String id = route.getId();
+                final String nome = String.valueOf(route.getName());
+                listaTvs.addView(botaoTv(nome + " · vídeo", "#7C5CFF", () -> {
+                    if (castUrl == null || !ehArquivoDeVideo(castUrl)) {
+                        aviso("Esse vídeo ainda não tem arquivo para a TV. O app, sim: use o endereço acima.");
+                        return;
+                    }
+                    for (MediaRouter.RouteInfo r : MediaRouter.getInstance(this).getRoutes()) {
+                        if (id.equals(r.getId())) { r.select(); break; }
+                    }
+                    fecharListaTvs();
+                    aviso("Conectando em " + nome + ". Vai só o vídeo.");
+                }), margemBotao(dp));
+            }
+        }
+        for (RedeTv.Aparelho ap : aparelhosLan) {
+            if (!"dlna".equals(ap.tipo)) continue;
+            n++;
+            listaTvs.addView(botaoTv(ap.nome + " · vídeo", "#7C5CFF", () -> {
+                if (castUrl == null || !ehArquivoDeVideo(castUrl)) {
+                    aviso("Esse vídeo ainda não tem arquivo. Abra o app pelo endereço acima.");
+                    return;
+                }
+                boolean ok = rede.enviarVideo(ap, castUrl, castTitulo);
+                fecharListaTvs();
+                aviso(ok ? "O vídeo foi para " + ap.nome + "." : "Essa TV não aceitou o vídeo.");
+            }), margemBotao(dp));
+        }
+        if (n == 0) listaTvs.addView(textoFixo("Procurando TVs na mesma rede…", Color.parseColor("#9AA3C2"), 15, false));
+    }
+
+    private Button botaoTv(String texto, String cor, Runnable aoClicar) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setText(texto);
+        b.setTextColor(Color.WHITE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(cor)));
+        b.setOnClickListener(v -> aoClicar.run());
+        return b;
+    }
+
+    private LinearLayout.LayoutParams margemBotao(float dp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = (int) (8 * dp);
+        return lp;
     }
 
     private void fecharListaTvs() {
         if (painelTvs != null) { raiz.removeView(painelTvs); painelTvs = null; listaTvs = null; }
         if (buscaRotas != null) MediaRouter.getInstance(this).removeCallback(buscaRotas);
+        if (rede != null) rede.pararBusca();
     }
 
     private void enviarParaTv(CastSession sessao) {
@@ -821,25 +895,19 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        /** Não espelha a tela. Envia só o arquivo de vídeo para o Chromecast. */
+        /** Abre a lista: o app na smart TV da mesma rede, ou só o vídeo. */
         @JavascriptInterface
         public String transmitir(String url, String titulo, boolean aoVivo, boolean embed) {
-            if (url == null || !url.startsWith("http")) return "vazio";
-            String alvo = url;
-            if (embed && !ehArquivoDeVideo(url) && fluxoUrl != null && fluxoUrl.startsWith("http")) alvo = fluxoUrl;
-            else if (embed && !ehArquivoDeVideo(url)) alvo = null;
-            if (!castDisponivel) {
-                runOnUiThread(() -> new android.app.AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Transmitir")
-                        .setMessage("Este aparelho não tem o serviço do Google para achar a TV. O Click não espelha a tela.")
-                        .setPositiveButton("Ok", null)
-                        .show());
-                return "sem";
-            }
-            castUrl = alvo;
+            String bruto = (url != null && url.startsWith("http")) ? url : null;
+            String video = null;
+            if (bruto != null && ehArquivoDeVideo(bruto)) video = bruto;
+            else if (fluxoUrl != null && ehArquivoDeVideo(fluxoUrl)) video = fluxoUrl;
+            castUrl = video;
+            castPagina = bruto != null ? bruto : video;
+            castEmbed = embed || (bruto != null && !ehArquivoDeVideo(bruto));
             tentativasEnvio = 0;
             castTitulo = (titulo == null || titulo.trim().isEmpty()) ? "Click" : titulo.trim();
-            castAoVivo = aoVivo || (alvo != null && ehAoVivo(alvo));
+            castAoVivo = aoVivo || (video != null && ehAoVivo(video));
             runOnUiThread(MainActivity.this::abrirSeletorCast);
             return "ok";
         }
@@ -1150,6 +1218,24 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void aoReceberDaRede(String url, String titulo, boolean aoVivo, boolean embed) {
+        if (web == null || url == null || !url.startsWith("http")) return;
+        final String js = "window.Player&&Player.abrir({lista:[{titulo:" + org.json.JSONObject.quote(titulo == null ? "Click" : titulo)
+                + ",sub:'Na TV',url:" + org.json.JSONObject.quote(url)
+                + ",embed:" + embed + ",id:'rede'}],indice:0,aoVivo:" + aoVivo + "})";
+        final int[] vezes = {0};
+        Runnable tentar = new Runnable() {
+            @Override public void run() {
+                if (web == null || vezes[0]++ > 6) return;
+                web.evaluateJavascript("(function(){if(!window.Player)return 0;" + js + ";return 1})()", valor -> {
+                    if (!"1".equals(valor) && web != null) web.postDelayed(this, 1000);
+                });
+            }
+        };
+        web.post(tentar);
+        aviso("O app chegou de outro aparelho da mesma rede.");
+    }
+
     private void avisarJs(String estado) {
         web.post(() -> web.evaluateJavascript("window.Atualizacao&&Atualizacao.aviso('" + estado + "')", null));
     }
@@ -1192,6 +1278,7 @@ public class MainActivity extends AppCompatActivity {
             try { unregisterReceiver(fimDownload); } catch (Exception ignorado) { /* já removido */ }
         }
         restaurarSom();
+        if (rede != null) rede.parar();
         if (embed != null) embed.destroy();
         if (web != null) web.destroy();
         super.onDestroy();

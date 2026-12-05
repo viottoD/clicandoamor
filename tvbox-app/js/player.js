@@ -501,19 +501,19 @@ window.Player = (function () {
   });
 
   function espelhar() {
-    const it = lista[indice];
-    if (!it || !linkValido(it.url)) { mostrarMsg('Nada tocando para enviar à TV.'); return; }
-    const url = it.url.trim();
+    const it = lista[indice] || {};
+    const url = (it.url || '').trim();
+    const embed = !!(it.embed || itemEhEmbed(it));
     if (window.AndroidApp && window.AndroidApp.transmitir) {
-      const r = window.AndroidApp.transmitir(url, it.titulo || '', !!aoVivo, !!it.embed);
-      if (r === 'ok') { App.toast('Escolha a TV na lista.'); return; }
+      const r = window.AndroidApp.transmitir(linkValido(url) ? url : '', it.titulo || '', !!aoVivo, embed);
+      if (r === 'ok') { App.toast('Escolha a TV da mesma rede.'); return; }
       return;
     }
-    if (!it.embed && video.remote && video.remote.prompt) {
-      video.remote.prompt().catch(() => mostrarMsg('Não achei uma TV para receber só o vídeo.'));
+    if (linkValido(url) && !embed && video.remote && video.remote.prompt) {
+      video.remote.prompt().catch(() => mostrarMsg('Não achei uma TV nesta rede.'));
       return;
     }
-    mostrarMsg('Transmitir manda só o vídeo, não a tela do celular.<br><small>No computador, use o botão Transmitir do Chrome com um link .m3u8 ou .mp4.</small>');
+    mostrarMsg('No celular, o botão Transmitir acha as smart TVs da mesma rede.<br><small>Dá para abrir o app na TV ou mandar só o vídeo.</small>');
   }
 
   // Abre o link atual num navegador. No APK é o navegador DENTRO do player (não sai do app);

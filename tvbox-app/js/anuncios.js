@@ -115,7 +115,12 @@
     document.querySelectorAll('video, audio').forEach((v) => {
       if (sim && !v.muted) { v.muted = true; mutadosPorNos.add(v); }
     });
-    if (!sim) { mutadosPorNos.forEach((v) => { v.muted = false; }); mutadosPorNos.clear(); }
+    // No fim do anúncio devolve o som de todos. O pulo automático mutava o vídeo
+    // sem anotar, e o canal ficava mudo para sempre.
+    if (!sim) {
+      document.querySelectorAll('video, audio').forEach((v) => { try { v.muted = false; } catch (e) {} });
+      mutadosPorNos.clear();
+    }
   }
 
   // Clique "de verdade" (alguns players só aceitam a sequência completa de eventos)
@@ -134,13 +139,13 @@
     document.querySelectorAll('video').forEach((v) => {
       if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 90) return;
       try {
-        v.muted = true;
+        if (!v.muted) { v.muted = true; mutadosPorNos.add(v); }
         if (v.playbackRate < 16) v.playbackRate = 16;
         if (v.currentTime < v.duration - 0.4) v.currentTime = Math.max(0, v.duration - 0.15);
       } catch (e) { /* anúncio sem duração ainda */ }
     });
     botoesPular().forEach((el) => {
-      try { el.disabled = false; el.removeAttribute('aria-disabled'); } catch (e) {}
+      try { el.disabled = false; el.removeAttribute('aria-disabled'); el.setAttribute('data-clictv-pular', ''); } catch (e) {}
       clicar(el);
     });
   }
@@ -189,7 +194,10 @@
   function acelerar() {
     document.querySelectorAll('video').forEach((v) => {
       if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 180) return;
-      try { v.muted = true; v.playbackRate = 16; } catch (e) { /* player não deixa */ }
+      try {
+        if (!v.muted) { v.muted = true; mutadosPorNos.add(v); }
+        v.playbackRate = 16;
+      } catch (e) { /* player não deixa */ }
     });
   }
   function voltarVelocidade() {
@@ -252,12 +260,79 @@
     relogioVideo.set(v, info);
     return false;
   }
+  // Depois do anúncio: tira o mudo, volta a velocidade e dá play de verdade.
+  // O play() do anúncio deixava o canal parado e, às vezes, mudo e acelerado.
+  let timerPlay = null, retriesPlay = 0, ultimoFimForcado = 0;
+  function pararTentativas() { if (timerPlay) { clearInterval(timerPlay); timerPlay = null; } }
+  function forcarPlay() {
+    if (EH_FRAME_ANUNCIO) return;
+    voltarVelocidade();
+    semSom(false);
+    const videos = [...document.querySelectorAll('video')];
+    videos.forEach((v) => {
+      if (v.ended) return;
+      // vídeo curto aqui ainda é o anúncio; o canal e o filme não têm fim curto
+      if (isFinite(v.duration) && v.duration > 0 && v.duration <= 90) return;
+      const p = v.play();
+      if (p && p.catch) p.catch(() => {
+        v.muted = true;
+        const q = v.play();
+        if (q && q.then) q.then(() => { v.muted = false; }).catch(() => {});
+      });
+    });
+    for (const sel of BOTOES_PLAY) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch (e) { continue; }
+      if (!el || !visivel(el)) continue;
+      const rotulo = (el.textContent || el.getAttribute('aria-label') || '').trim();
+      if (/pausa|pause/i.test(rotulo)) continue;
+      clicar(el);
+      return;
+    }
+  }
+  function depoisDoAnuncio() {
+    if (EH_FRAME_ANUNCIO) return;
+    if (Date.now() - ultimoFimForcado < 1500) return;
+    ultimoFimForcado = Date.now();
+    emAnuncio = false;
+    telaPreta(false);
+    voltarVelocidade();
+    semSom(false);
+    jaTocou = false;
+    fimAnuncio = Date.now();
+    ultimoPlay = 0;
+    retriesPlay = 0;
+    pararTentativas();
+    forcarPlay();
+    timerPlay = setInterval(() => {
+      if (jaTocou || ++retriesPlay > 12) { pararTentativas(); return; }
+      forcarPlay();
+    }, 700);
+  }
+  window.__clictvDepoisDoAnuncio = depoisDoAnuncio;
+  window.__clictvPular = function () {
+    pularSozinho();
+    if (!EH_FRAME_ANUNCIO) {
+      setTimeout(forcarPlay, 350);
+      setTimeout(depoisDoAnuncio, 900);
+    }
+  };
+  let pedidoLocal = 0;
+  function lerPedidoPular() {
+    if (!ponte || !ponte.pedidoPular || EH_FRAME_ANUNCIO) return;
+    let n = 0;
+    try { n = ponte.pedidoPular() | 0; } catch (e) { return; }
+    if (!n || n === pedidoLocal) return;
+    pedidoLocal = n;
+    window.__clictvPular();
+  }
   function darPlay() {
-    const depoisDoAnuncio = fimAnuncio && Date.now() - fimAnuncio < 25000;
+    const depois = fimAnuncio && Date.now() - fimAnuncio < 25000;
     if (jaTocou || EH_FRAME_ANUNCIO) return;
-    if (!depoisDoAnuncio && Date.now() - inicio > 45000) return;
+    if (!depois && Date.now() - inicio > 45000) return;
     if (Date.now() - ultimoPlay < 1200) return;
     ultimoPlay = Date.now();
+    voltarVelocidade();
     const videos = [...document.querySelectorAll('video')];
     videos.forEach((v) => {
       if (v.paused && !v.ended && (v.currentSrc || v.src || v.querySelector('source'))) {
@@ -301,6 +376,7 @@
   let emAnuncio = false, ultimoSinal = 0, botaoFocado = null, ultimoClique = 0, pedidoVisto = 0;
   function verificar() {
     if (!document.body) return;
+    try { lerPedidoPular(); } catch (e) {}
     try { avisarFluxo(); } catch (e) {}
     if (window.__clictvLiberar) {
       emAnuncio = false;
@@ -320,6 +396,7 @@
       semSom(false);
       voltarVelocidade();
       jaTocou = true;
+      pararTentativas();
       if (!conteudoAvisado && ponte && ponte.conteudo) {
         conteudoAvisado = true;
         try { ponte.conteudo(id); } catch (e) {}
@@ -346,7 +423,7 @@
         jaTocou = false;
         fimAnuncio = Date.now();
         ultimoPlay = 0;
-        darPlay();
+        depoisDoAnuncio();
       }
     }
     if (agora) {
@@ -390,8 +467,9 @@
   // Controle remoto: OK aperta o botão de pular quando ele está ativo
   document.addEventListener('keydown', (e) => {
     if (!emAnuncio || !(e.key === 'Enter' || e.keyCode === 23 || e.keyCode === 13)) return;
-    const b = document.querySelector('[data-clictv-pular]');
-    if (b) { e.preventDefault(); b.click(); }
+    const b = [...botoesPular()].find(ativo) || document.querySelector('[data-clictv-pular]');
+    if (b) { e.preventDefault(); clicar(b); }
+    else window.__clictvPular();
   }, true);
 
   setInterval(verificar, 700);
