@@ -97,6 +97,7 @@ public class MainActivity extends AppCompatActivity {
     private String castTitulo = "Click";
     private boolean castAoVivo;
     private volatile String fluxoUrl;
+    private volatile String faixasJson = "[]";
     private BroadcastReceiver fimDownload;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -295,6 +296,7 @@ public class MainActivity extends AppCompatActivity {
         sairTelaCheia();
         anuncios.clear();
         fluxoUrl = null;
+        faixasJson = "[]";
         atualizarSom();
         embed.removeCallbacks(vigiaAnuncios);
         embed.postDelayed(vigiaAnuncios, 1000);
@@ -367,6 +369,12 @@ public class MainActivity extends AppCompatActivity {
         /** Os scripts da página olham este número; quando muda, apertam o botão de pular. */
         @JavascriptInterface
         public int pedidoPular() { return pedidosPular; }
+
+        /** Faixas de áudio do vídeo que está tocando. */
+        @JavascriptInterface
+        public void faixas(String json) {
+            if (json != null && json.startsWith("[")) faixasJson = json;
+        }
     }
 
     // Parte da página que sumiu sem avisar (iframe removido): esquece depois de 3s sem sinal
@@ -437,13 +445,7 @@ public class MainActivity extends AppCompatActivity {
             boolean pronto = !pularPronto.isEmpty();
             if (!pronto) prontoDesde = 0;
             else if (prontoDesde == 0) prontoDesde = SystemClock.uptimeMillis();
-            boolean mostrar = pronto && SystemClock.uptimeMillis() - prontoDesde > 2500; // deu tempo do pulo automático
-            if (mostrar && botaoPular.getVisibility() != View.VISIBLE) {
-                botaoPular.setVisibility(View.VISIBLE);
-                botaoPular.requestFocus();
-            } else if (!mostrar) {
-                botaoPular.setVisibility(View.GONE);
-            }
+            if (botaoPular != null) botaoPular.setVisibility(View.GONE);
         } else if (telaCarregando.getVisibility() == View.VISIBLE) {
             telaCarregando.setVisibility(View.GONE);
             botaoPular.setVisibility(View.GONE);
@@ -744,6 +746,18 @@ public class MainActivity extends AppCompatActivity {
         /** Versões antigas do botão. Não abre mais o espelhamento da tela. */
         @JavascriptInterface
         public boolean espelhar() { return false; }
+
+        @JavascriptInterface
+        public String faixasAudio() { return faixasJson == null ? "[]" : faixasJson; }
+
+        @JavascriptInterface
+        public void escolherFaixa(String nome) {
+            if (embed == null || nome == null || nome.trim().isEmpty()) return;
+            String q = org.json.JSONObject.quote(nome.trim());
+            embed.post(() -> {
+                if (embed != null) embed.evaluateJavascript("window.__clictvIdioma&&__clictvIdioma(" + q + ")", null);
+            });
+        }
 
         /** Número da versão instalada (o mesmo número do Release clictv-vN no GitHub). */
         @JavascriptInterface

@@ -230,7 +230,11 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #player-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 64px 38px; background: linear-gradient(rgba(0,0,0,0), rgba(4,6,14,.94)); transition: opacity .3s; }
 #player-info.escondido { opacity: 0; }
 .pi-titulo { font-size: 32px; font-weight: 800; letter-spacing: -.03em; }
-.pi-sub { color: #b9c0d6; font-size: 18px; margin: 4px 0 16px; }
+.pi-idiomas, #menu-idioma { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.pi-idiomas:empty, #menu-idioma.oculto, #menu-idioma:empty { display: none; }
+#menu-idioma { position: absolute; top: 64px; right: 16px; z-index: 6; pointer-events: auto; max-width: min(420px, 92vw); margin: 0; padding: 10px; border-radius: 16px; background: rgba(9,12,22,.94); border: 1px solid rgba(255,255,255,.12); }
+#menu-idioma .chip, .pi-idiomas .chip { background: rgba(255,255,255,.08); }
+#player.modo-embed #pi-idiomas, #player.modo-yt #pi-idiomas { display: none; }
 .pi-barra { height: 5px; background: rgba(255,255,255,.18); border-radius: 5px; overflow: hidden; }
 #pi-progresso, #atu-progresso { height: 100%; width: 0; background: var(--gradiente); transition: width .5s; }
 #atu-barra { margin-top: 16px; height: 8px; }

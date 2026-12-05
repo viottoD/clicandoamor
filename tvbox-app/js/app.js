@@ -408,7 +408,6 @@ window.App = (function () {
         <div style="min-width:0">
           <h1 class="titulo-secao" id="fm-titulo">Filmes</h1>
           <p class="sub-secao" id="fm-sub">${dados.filmes.length} filmes</p>
-          <div class="chips" id="fm-idiomas"></div>
           <div class="grade" id="grade-filmes"></div>
         </div>
       </div>`;
@@ -420,7 +419,6 @@ window.App = (function () {
         <div style="min-width:0">
           <h1 class="titulo-secao" id="sr-titulo">Séries</h1>
           <p class="sub-secao" id="sr-sub">${dados.series.length} séries</p>
-          <div class="chips" id="sr-idiomas"></div>
           <div class="grade" id="grade-series"></div>
         </div>
       </div>`;
@@ -657,9 +655,7 @@ window.App = (function () {
     el.classList.add('ativa'); el.scrollTop = 0;
     telaAtual = 'detalhe';
     const fundo = item.fundo || item.capa;
-    const idiomas = String(item.idioma || '').split(',').map((s) => s.trim()).filter(Boolean);
-    const escolhido = (store.get('idiomaEscolhido', {})[item.id]) || '';
-    const meta = [item.ano, item.genero, item.duracao].filter(Boolean);
+    const meta = [item.ano, item.genero, item.duracao, item.idioma ? 'Idioma: ' + item.idioma : ''].filter(Boolean);
     const ehSerie = item.tipo === 'serie';
     const selo = item.dublado ? 'Dublado' : (ehSerie ? 'Série' : 'Filme');
     const fav = () => favoritos.tem(item.id) ? '✓ Na Minha lista' : '+ Minha lista';
@@ -674,7 +670,6 @@ window.App = (function () {
             <div class="hero-selo">${selo}</div>
             <h1 class="hero-titulo">${esc(item.titulo)}</h1>
             <div class="hero-meta">${item.nota ? `<span>★ ${esc(item.nota)}</span>` : ''}${meta.map((m) => `<span>${esc(m)}</span>`).join('')}${ehSerie ? `<span>${(item.temporadas || []).length} temporada(s)</span>` : ''}</div>
-            ${idiomas.length ? `<div class="chips" id="det-idiomas">${idiomas.map((n) => `<button class="chip focusable${n === escolhido ? ' ativo' : ''}" data-idioma="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : `<p class="sub-secao">${item.omdbOk ? 'A OMDb não informou o idioma deste título.' : 'Buscando idiomas…'}</p>`}
             <p class="descricao">${esc(item.descricao || '')}</p>
             <div class="botoes">
               ${ehSerie ? '' : `<button class="btn btn-play focusable" id="btn-assistir">▶ ${cont ? 'Continuar' : 'Assistir'}</button>`}
@@ -688,23 +683,13 @@ window.App = (function () {
       ${ehSerie ? `<div class="chips" id="temps">${(item.temporadas || []).map((t, i) => `<button class="chip focusable" data-temp="${i}">Temporada ${esc(t.numero)}</button>`).join('')}</div>
         <div class="episodios" id="eps"></div>` : ''}`;
 
-    const caixaIdioma = $('#det-idiomas', el);
-    if (caixaIdioma) caixaIdioma.onclick = (e) => {
-      const b = e.target.closest('[data-idioma]');
-      if (!b) return;
-      const mapa = store.get('idiomaEscolhido', {});
-      mapa[item.id] = b.dataset.idioma;
-      store.set('idiomaEscolhido', mapa);
-      abrirDetalhe(id, temporadaIni);
-    };
-
     $('#btn-fav', el).onclick = (e) => { favoritos.alternar(item.id); e.currentTarget.textContent = fav(); };
     const alvoTv = () => {
-      if (!ehSerie) return { titulo: item.titulo, url: item.url, id: item.id, embed: !!item.embed, alternativas: item.alternativas };
+      if (!ehSerie) return { titulo: item.titulo, url: item.url, id: item.id, embed: !!item.embed, alternativas: item.alternativas, idioma: item.idioma || '' };
       const t = (item.temporadas || [])[temporadaIni || 0] || (item.temporadas || [])[0];
       const ep = t && (t.episodios || [])[0];
       if (!ep) return null;
-      return { titulo: item.titulo, sub: 'T' + t.numero + ' · E' + ep.numero, url: ep.url, id: ep.id, embed: !!ep.embed, alternativas: ep.alternativas };
+      return { titulo: item.titulo, sub: 'T' + t.numero + ' · E' + ep.numero, url: ep.url, id: ep.id, embed: !!ep.embed, alternativas: ep.alternativas, idioma: item.idioma || '' };
     };
     $('#btn-tv', el).onclick = () => {
       const alvo = alvoTv();
@@ -713,7 +698,7 @@ window.App = (function () {
       setTimeout(() => Player.espelhar(), 500);
     };
     if (!ehSerie) {
-      const tocar = () => Player.abrir({ lista: [{ titulo: item.titulo, sub: meta.join(' · '), url: item.url, id: item.id, embed: !!item.embed, alternativas: item.alternativas }], aoFechar: () => abrirDetalhe(item.id) });
+      const tocar = () => Player.abrir({ lista: [{ titulo: item.titulo, sub: meta.join(' · '), url: item.url, id: item.id, embed: !!item.embed, alternativas: item.alternativas, idioma: item.idioma || '' }], aoFechar: () => abrirDetalhe(item.id) });
       $('#btn-assistir', el).onclick = tocar;
       const bi = $('#btn-inicio', el);
       if (bi) bi.onclick = () => { progresso.set(item.id, 0, 1); tocar(); };
@@ -738,7 +723,7 @@ window.App = (function () {
         || '<div class="vazio">Nenhum episódio nesta temporada.</div>';
       $('#eps', el).onclick = (e) => {
         const b = e.target.closest('[data-ep]'); if (!b) return;
-        const lista = t.episodios.map((ep) => ({ titulo: item.titulo, sub: `T${t.numero} · E${ep.numero} — ${ep.titulo}`, url: ep.url, id: ep.id, embed: !!ep.embed, alternativas: ep.alternativas }));
+        const lista = t.episodios.map((ep) => ({ titulo: item.titulo, sub: `T${t.numero} · E${ep.numero} — ${ep.titulo}`, url: ep.url, id: ep.id, embed: !!ep.embed, alternativas: ep.alternativas, idioma: item.idioma || '' }));
         Player.abrir({ lista, indice: +b.dataset.ep, aoFechar: () => abrirDetalhe(item.id, i) });
       };
       if (focarEp) setTimeout(() => Nav.primeiro('#eps .focusable'), 30);
@@ -808,21 +793,12 @@ window.App = (function () {
     });
   }
 
-  function ehDublado(f) {
-    if (f.dublado) return true;
-    return /\b(dublad[oa]s?|dual[aá]udio|nacional)\b/i.test((f.titulo || '') + ' ' + (f.genero || '') + ' ' + (f.idioma || ''));
-  }
-
   function buscarDublagem(item, id, temporadaIni) {
     if (!item || item.omdbOk || item.omdbBusca) return;
     item.omdbBusca = OMDB.completar(item).then((mudou) => {
       item.omdbOk = true;
       if (mudou && telaAtual === 'detalhe' && detalheId === id) abrirDetalhe(id, temporadaIni);
     }).catch(() => { item.omdbOk = true; });
-  }
-
-  function idiomasDe(item) {
-    return String(item && item.idioma || '').split(',').map((s) => s.trim()).filter(Boolean);
   }
 
   function montarGrupos(tela) {
@@ -834,23 +810,14 @@ window.App = (function () {
     const sub = serie ? $('#sr-sub') : $('#fm-sub');
     if (!box || !grade) return;
     const mapa = new Map();
-    const porIdioma = new Map();
     lista.forEach((f) => {
       const g = (f.genero || 'Outros').trim() || 'Outros';
       if (!mapa.has(g)) mapa.set(g, []);
       mapa.get(g).push(f);
-      idiomasDe(f).forEach((idioma) => {
-        if (!porIdioma.has(idioma)) porIdioma.set(idioma, []);
-        porIdioma.get(idioma).push(f);
-      });
     });
     const grupos = [{ nome: 'Todos', itens: lista }];
-    const dublados = lista.filter(ehDublado);
-    if (dublados.length) grupos.push({ nome: 'Dublado', itens: dublados });
-    [...porIdioma.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'))
-      .forEach(([nome, itens]) => grupos.push({ nome, itens }));
     [...mapa.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt'))
-      .forEach(([nome, itens]) => { if (!porIdioma.has(nome)) grupos.push({ nome, itens }); });
+      .forEach(([nome, itens]) => grupos.push({ nome, itens }));
     box.innerHTML = grupos.map((g, i) => `<button class="cat focusable" data-grupo="${i}"><span>${esc(g.nome)}</span><span class="n">${g.itens.length}</span></button>`).join('')
       || '<div class="vazio">Nenhum título.</div>';
     let timer = null;
@@ -879,27 +846,7 @@ window.App = (function () {
       selecionar(+b.dataset.grupo);
       Nav.primeiro('#' + grade.id + ' .focusable');
     };
-    const chips = serie ? $('#sr-idiomas') : $('#fm-idiomas');
-    if (chips) {
-      const opcoes = grupos.filter((g) => g.nome === 'Todos' || g.nome === 'Dublado' || porIdioma.has(g.nome));
-      chips.innerHTML = opcoes.map((g) => `<button class="chip focusable" data-idioma-grupo="${grupos.indexOf(g)}">${esc(g.nome)}</button>`).join('');
-      chips.onclick = (e) => {
-        const b = e.target.closest('[data-idioma-grupo]');
-        if (!b) return;
-        selecionar(+b.dataset.idiomaGrupo);
-        $$('.chip', chips).forEach((c) => c.classList.toggle('ativo', c === b));
-      };
-    }
     selecionar(0);
-    if (chips) { const primeiro = $('.chip', chips); if (primeiro) primeiro.classList.add('ativo'); }
-    pedirIdiomas(lista, tela);
-  }
-
-  function pedirIdiomas(lista, tela) {
-    const falta = lista.filter((i) => i && !i.omdbOk && !i.omdbBusca).slice(0, 12);
-    if (!falta.length) return;
-    Promise.all(falta.map((item) => OMDB.completar(item).then(() => { item.omdbOk = true; }).catch(() => { item.omdbOk = true; })))
-      .then(() => { if (telaAtual === tela) montarGrupos(tela); });
   }
 
   function montarFilmes() { montarGrupos('filmes'); }

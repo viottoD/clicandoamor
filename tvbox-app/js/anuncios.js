@@ -82,8 +82,7 @@
   const CSS = `
     html, body { background: #090c16 !important; }
     body * { visibility: hidden !important; }
-    iframe, #clictv-carregando, #clictv-carregando *, [data-clictv-pular], [data-clictv-pular] * { visibility: visible !important; }
-    [data-clictv-pular] { z-index: 2147483647 !important; outline: 3px solid #fff !important; outline-offset: 2px; }
+    iframe, #clictv-carregando, #clictv-carregando * { visibility: visible !important; }
     video { opacity: 0 !important; }
     #clictv-carregando { position: fixed; inset: 0; z-index: 2147483646; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #090c16; font-family: system-ui, sans-serif; }
     #clictv-carregando .marca { color: #eef1fb; font-size: 34px; font-weight: 800; letter-spacing: -.04em; }
@@ -131,6 +130,62 @@
 
   // Anúncio sem botão (ou antes dele liberar): acelera até o fim. Só em vídeo curto e com duração
   // conhecida, para nunca mexer em canal ao vivo (que não tem fim).
+  function pularSozinho() {
+    document.querySelectorAll('video').forEach((v) => {
+      if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 90) return;
+      try {
+        v.muted = true;
+        if (v.playbackRate < 16) v.playbackRate = 16;
+        if (v.currentTime < v.duration - 0.4) v.currentTime = Math.max(0, v.duration - 0.15);
+      } catch (e) { /* anúncio sem duração ainda */ }
+    });
+    botoesPular().forEach((el) => {
+      try { el.disabled = false; el.removeAttribute('aria-disabled'); } catch (e) {}
+      clicar(el);
+    });
+  }
+
+  function relatarFaixas() {
+    if (!ponte || !ponte.faixas || EH_FRAME_ANUNCIO) return;
+    const out = [];
+    document.querySelectorAll('video').forEach((v) => {
+      const faixas = v.audioTracks;
+      if (!faixas || !faixas.length) return;
+      for (let i = 0; i < faixas.length; i++) {
+        const t = faixas[i];
+        out.push({ i: i, nome: t.label || t.language || ('Faixa ' + (i + 1)), ativo: !!t.enabled });
+      }
+    });
+    const json = JSON.stringify(out);
+    if (json === faixasEnviadas) return;
+    faixasEnviadas = json;
+    try { ponte.faixas(json); } catch (e) {}
+  }
+  let faixasEnviadas = '';
+  window.__clictvIdioma = function (nome) {
+    const pedido = String(nome || '').toLowerCase();
+    let ok = false;
+    document.querySelectorAll('video').forEach((v) => {
+      const faixas = v.audioTracks;
+      if (!faixas || !faixas.length) return;
+      let achei = -1;
+      for (let i = 0; i < faixas.length; i++) {
+        const t = faixas[i];
+        const n = ((t.label || '') + ' ' + (t.language || '')).toLowerCase();
+        if (n && (n.includes(pedido) || pedido.includes(n.trim()))) achei = i;
+      }
+      if (achei >= 0) {
+        for (let i = 0; i < faixas.length; i++) faixas[i].enabled = i === achei;
+        ok = true;
+      }
+    });
+    if (ok) return;
+    const el = [...document.querySelectorAll('button, [role="menuitem"], li, span')].find((e) => {
+      const t = (e.textContent || '').trim().toLowerCase();
+      return t && t.length < 28 && (t === pedido || t.includes(pedido));
+    });
+    if (el) clicar(el);
+  };
   function acelerar() {
     document.querySelectorAll('video').forEach((v) => {
       if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 180) return;
@@ -294,25 +349,13 @@
         darPlay();
       }
     }
-    let pronto = null;
     if (agora) {
-      if (forte) acelerar();
+      acelerar();
+      pularSozinho();
       semSom(true);
-      // marca só o botão de pular que já está ativo
-      document.querySelectorAll('[data-clictv-pular]').forEach((el) => el.removeAttribute('data-clictv-pular'));
-      pronto = botoes.find(ativo) || null;
-      if (pronto) {
-        pronto.setAttribute('data-clictv-pular', '');
-        if (botaoFocado !== pronto) { botaoFocado = pronto; try { if (pronto.tabIndex < 0) pronto.tabIndex = 0; pronto.focus(); } catch (e) {} }
-        // pula sozinho assim que o botão libera (tenta de novo a cada 1,5s se não sumir)
-        if (Date.now() - ultimoClique > 1500) { ultimoClique = Date.now(); clicar(pronto); }
-      }
-      // o app pediu para pular (botão "Pular anúncio" da tela de carregando)
-      if (ponte && ponte.pedidoPular) {
-        try { const n = ponte.pedidoPular(); if (n !== pedidoVisto) { pedidoVisto = n; if (pronto) clicar(pronto); } } catch (e) {}
-      }
     }
-    if (ponte && ponte.anuncio) { try { ponte.anuncio(id, agora, !!pronto); } catch (e) {} }
+    if (!agora) relatarFaixas();
+    if (ponte && ponte.anuncio) { try { ponte.anuncio(id, agora, false); } catch (e) {} }
 
     if (!agora) {
       if ([...document.querySelectorAll('video')].some(ehConteudo)) {

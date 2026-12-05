@@ -104,11 +104,13 @@
   <!-- PLAYER EM TELA CHEIA -->
   <div id="player" class="oculto">
     <video id="video" playsinline></video>
+    <div id="menu-idioma" class="oculto"></div>
     <div id="player-yt" class="oculto"></div>
     <div id="player-embed" class="oculto"></div>
     <div id="player-info">
       <div class="pi-titulo" id="pi-titulo"></div>
       <div class="pi-sub" id="pi-sub"></div>
+      <div class="pi-idiomas" id="pi-idiomas"></div>
       <div class="pi-barra"><div id="pi-progresso"></div></div>
       <div class="pi-tempo" id="pi-tempo"></div>
       <div class="pi-dica">OK: pausar · ◀ ▶: voltar/avançar 10s · ▲ ▼: próximo/anterior · Voltar: sair</div>
@@ -119,6 +121,7 @@
         <button class="pt-btn" id="pt-voltar" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
         <div class="pt-titulo"><b id="pt-titulo"></b><small id="pt-sub"></small></div>
         <button class="pt-btn" id="pt-bloquear" aria-label="Bloquear a tela"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0"/></svg></button>
+        <button class="pt-btn pt-texto" id="pt-idioma" aria-label="Idioma do filme"><span>Idioma</span></button>
         <button class="pt-btn pt-texto" id="pt-espelhar" aria-label="Transmitir para a TV"><svg viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 015.9 20M2 12.05A9 9 0 019.95 20M2 8V6a2 2 0 012-2h16a2 2 0 012 2v12a2 2 0 01-2 2h-6"/><path d="M2 20h.01"/></svg><span>Transmitir</span></button>
         <button class="pt-btn pt-texto" id="pt-navegador" aria-label="Abrir no navegador"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg><span>Navegador</span></button>
         <button class="pt-btn pt-texto oculto" id="pt-externo" aria-label="Abrir em outro app"><svg viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h5"/></svg><span>Outro app</span></button>

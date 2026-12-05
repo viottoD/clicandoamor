@@ -68,11 +68,109 @@ window.Player = (function () {
     const timer = setTimeout(() => { if (el.readyState < 3 && el.isConnected) falhar(el, 'tempo'); }, 20000);
     el.addEventListener('playing', () => clearTimeout(timer), { once: true });
     el.addEventListener('emptied', () => clearTimeout(timer), { once: true });
-    return { destroy() { clearTimeout(timer); if (novo) novo.destroy(); }, original };
+    if (novo) novo.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => { if (el === video) atualizarMenuIdioma(); });
+    return {
+      destroy() { clearTimeout(timer); if (novo) novo.destroy(); },
+      original,
+      faixas() { return faixasDe(novo, el); },
+      escolher(nome) { return escolherFaixa(novo, el, nome); }
+    };
+  }
+
+  const TRADUZ = { en: 'Inglês', eng: 'Inglês', english: 'Inglês', pt: 'Português', por: 'Português', portuguese: 'Português', 'pt-br': 'Português', es: 'Espanhol', spa: 'Espanhol', spanish: 'Espanhol', fr: 'Francês', fre: 'Francês', french: 'Francês', de: 'Alemão', ger: 'Alemão', german: 'Alemão', it: 'Italiano', ita: 'Italiano', italian: 'Italiano', ja: 'Japonês', jpn: 'Japonês', ko: 'Coreano', kor: 'Coreano', zh: 'Chinês', chi: 'Chinês', ru: 'Russo', rus: 'Russo' };
+  function nomeFaixa(bruto, i) {
+    const t = String(bruto || '').trim();
+    return TRADUZ[t.toLowerCase()] || t || ('Faixa ' + (i + 1));
+  }
+  function faixasDe(hlsObj, el) {
+    const out = [];
+    if (hlsObj && hlsObj.audioTracks && hlsObj.audioTracks.length) {
+      hlsObj.audioTracks.forEach((t, i) => out.push({ nome: nomeFaixa(t.name || t.lang, i), ativo: hlsObj.audioTrack === i }));
+      return out;
+    }
+    const faixas = el && el.audioTracks;
+    if (faixas && faixas.length) {
+      for (let i = 0; i < faixas.length; i++) {
+        const t = faixas[i];
+        out.push({ nome: nomeFaixa(t.label || t.language, i), ativo: !!t.enabled });
+      }
+    }
+    return out;
+  }
+  function escolherFaixa(hlsObj, el, nome) {
+    const pedido = String(nome || '').toLowerCase();
+    const bate = (bruto) => {
+      const a = String(bruto || '').toLowerCase();
+      if (!a) return false;
+      if (a === pedido || a.includes(pedido) || pedido.includes(a)) return true;
+      return Object.keys(TRADUZ).some((k) => TRADUZ[k].toLowerCase() === pedido && (a === k || a.includes(k)));
+    };
+    if (hlsObj && hlsObj.audioTracks) {
+      const i = hlsObj.audioTracks.findIndex((t) => bate(t.name) || bate(t.lang) || bate(nomeFaixa(t.name || t.lang, 0)));
+      if (i >= 0) { hlsObj.audioTrack = i; return true; }
+    }
+    const faixas = el && el.audioTracks;
+    if (faixas && faixas.length) {
+      let achei = -1;
+      for (let i = 0; i < faixas.length; i++) {
+        const t = faixas[i];
+        if (bate(t.label) || bate(t.language) || bate(nomeFaixa(t.label || t.language, i))) achei = i;
+      }
+      if (achei >= 0) {
+        for (let i = 0; i < faixas.length; i++) faixas[i].enabled = i === achei;
+        return true;
+      }
+    }
+    return false;
+  }
+  function opcoesIdioma() {
+    const it = lista[indice] || {};
+    const vistos = new Set();
+    const opcoes = [];
+    const somar = (nome, ativo) => {
+      const n = String(nome || '').trim();
+      if (!n || vistos.has(n.toLowerCase())) return;
+      vistos.add(n.toLowerCase());
+      opcoes.push({ nome: n, ativo: !!ativo });
+    };
+    if (hls && hls.faixas) hls.faixas().forEach((f) => somar(f.nome, f.ativo));
+    if (window.AndroidApp && AndroidApp.faixasAudio) {
+      try { JSON.parse(AndroidApp.faixasAudio() || '[]').forEach((f) => somar(nomeFaixa(f.nome, f.i), f.ativo)); } catch (e) {}
+    }
+    String(it.idioma || '').split(',').forEach((n) => somar(n, false));
+    if (opcoes.length && !opcoes.some((o) => o.ativo)) opcoes[0].ativo = true;
+    return opcoes;
+  }
+  function desenharIdiomas(box, opcoes) {
+    if (!box) return;
+    box.innerHTML = opcoes.map((o) => `<button type="button" class="chip focusable${o.ativo ? ' ativo' : ''}" data-idioma="${o.nome.replace(/"/g, '"')}">${o.nome}</button>`).join('');
+  }
+  function atualizarMenuIdioma() {
+    const opcoes = opcoesIdioma();
+    desenharIdiomas($('pi-idiomas'), opcoes);
+    desenharIdiomas($('menu-idioma'), opcoes);
+    const btn = $('pt-idioma');
+    if (btn) btn.querySelector('span').textContent = (opcoes.find((o) => o.ativo) || {}).nome || 'Idioma';
+  }
+  function escolherIdioma(nome) {
+    let ok = hls && hls.escolher && hls.escolher(nome);
+    if (!ok && window.AndroidApp && AndroidApp.escolherFaixa) {
+      try { AndroidApp.escolherFaixa(nome); ok = true; } catch (e) { ok = false; }
+    }
+    if (!ok) App.toast('Este vídeo não tem a faixa ' + nome + '.');
+    else App.toast('Idioma: ' + nome);
+    atualizarMenuIdioma();
+    $('menu-idioma').classList.add('oculto');
+  }
+  function abrirMenuIdioma() {
+    atualizarMenuIdioma();
+    const menu = $('menu-idioma');
+    const aberto = !menu.classList.contains('oculto');
+    menu.classList.toggle('oculto', aberto);
+    if (!aberto && !opcoesIdioma().length) App.toast('Este vídeo tem uma faixa de áudio só.');
   }
 
   const MOTIVOS = {
-    http: 'Este canal usa link <b>http://</b>, que o navegador bloqueia em sites https (como o GitHub Pages).<br><small>No APK esse tipo de link vai funcionar. Para testar agora, use <code>node servidor.js</code> no computador.</small>',
     rede: noApp
       ? 'O servidor deste canal não respondeu.<br><small>O canal pode estar fora do ar, com o link errado ou bloqueado na sua região.</small>'
       : 'O servidor deste canal não respondeu ou bloqueia reprodução pelo navegador.<br><small>O canal pode estar fora do ar ou bloqueado fora do Brasil. Alguns funcionam só no APK.</small>',
@@ -267,6 +365,8 @@ window.Player = (function () {
     destravar(); $('player').classList.remove('mouse'); $('player-toque').classList.remove('visivel');
     if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(true); // celular: deita a tela
     tocarAtual();
+    atualizarMenuIdioma();
+    $('menu-idioma').classList.add('oculto');
     if (ehToque()) mostrarToque();
     manterTelaAcesa(true);
     clearInterval(timerSalvar);
@@ -282,6 +382,7 @@ window.Player = (function () {
     sairDoEmbed();
     video.pause(); video.removeAttribute('src'); video.load();
     $('player').classList.add('oculto');
+    $('menu-idioma').classList.add('oculto');
     $('player-toque').classList.remove('visivel');
     destravar();
     manterTelaAcesa(false);
@@ -430,6 +531,7 @@ window.Player = (function () {
   const acoesToque = {
     'pt-voltar': () => fechar(),
     'pt-espelhar': espelhar,
+    'pt-idioma': abrirMenuIdioma,
     'pt-externo': () => {
       const it = lista[indice]; if (!it) return;
       const ok = YouTube.ehLink(it.url) && window.AndroidApp.abrirYoutube ? window.AndroidApp.abrirYoutube(it.url) : window.AndroidApp.abrirExterno(it.url);
@@ -501,7 +603,7 @@ window.Player = (function () {
   });
 
   $('player').addEventListener('pointerup', (e) => {
-    if (e.target.closest('.pt-btn, #pt-barra, #pt-desbloquear')) return;
+    if (e.target.closest('.pt-btn, #pt-barra, #pt-desbloquear, #menu-idioma, #pi-idiomas')) return;
     toqueNaTela = Date.now();
   }, true);
   $('player').addEventListener('click', (e) => {
@@ -510,6 +612,8 @@ window.Player = (function () {
       mostrarTrava(); // desbloqueio é segurando o cadeado (ver acima)
       return;
     }
+    const idioma = e.target.closest('[data-idioma]');
+    if (idioma) { e.stopPropagation(); escolherIdioma(idioma.getAttribute('data-idioma')); return; }
     const b = e.target.closest('.pt-btn');
     if (b && acoesToque[b.id]) { e.stopPropagation(); acoesToque[b.id](); if (!bloqueado) mostrarToque(); return; }
     if (e.target.closest('#pt-barra')) return;
