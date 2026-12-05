@@ -405,7 +405,7 @@ window.Player = (function () {
     const url = it.url.trim();
     if (window.AndroidApp && window.AndroidApp.transmitir) {
       const r = window.AndroidApp.transmitir(url, it.titulo || '', !!aoVivo, !!it.embed);
-      if (r === 'pagina') mostrarMsg('Este canal é uma página, não um arquivo de vídeo.<br><small>O Click não espelha a tela do celular. A TV só recebe link direto, como .m3u8 ou .mp4.</small>');
+      if (r === 'pagina' || r === 'semfluxo') mostrarMsg('O vídeo ainda não liberou o arquivo para a TV.<br><small>Espere a imagem aparecer e toque em Transmitir de novo. O Click manda o vídeo, não a página.</small>');
       else if (r === 'sem') mostrarMsg('Este celular não tem o serviço do Google para mandar só o vídeo.<br><small>O Click não espelha mais a tela.</small>');
       else if (r === 'vazio') mostrarMsg('Este item não tem um link para a TV.');
       else mostrarMsg('Escolha a TV.<br><small>Vai só o vídeo do Click. A tela do celular não é transmitida.</small>');

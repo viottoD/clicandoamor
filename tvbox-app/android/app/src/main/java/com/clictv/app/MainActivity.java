@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
     private String castUrl;
     private String castTitulo = "Click";
     private boolean castAoVivo;
+    private volatile String fluxoUrl;
     private BroadcastReceiver fimDownload;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -292,6 +293,7 @@ public class MainActivity extends Activity {
         }
         sairTelaCheia();
         anuncios.clear();
+        fluxoUrl = null;
         atualizarSom();
         embed.removeCallbacks(vigiaAnuncios);
         embed.postDelayed(vigiaAnuncios, 1000);
@@ -353,6 +355,12 @@ public class MainActivity extends Activity {
                 if (embed != null) embed.evaluateJavascript("window.__clictvLiberar=true;", null);
                 atualizarSom();
             });
+        }
+
+        /** Endereço real do vídeo que está tocando (m3u8/mp4), para mandar só ele à TV. */
+        @JavascriptInterface
+        public void fluxo(String url) {
+            if (url != null && url.startsWith("http") && !url.contains(".html")) fluxoUrl = url;
         }
 
         /** Os scripts da página olham este número; quando muda, apertam o botão de pular. */
@@ -690,11 +698,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String transmitir(String url, String titulo, boolean aoVivo, boolean embed) {
             if (url == null || !url.startsWith("http")) return "vazio";
-            if (embed && !ehArquivoDeVideo(url)) return "pagina";
+            String alvo = url;
+            if (embed && !ehArquivoDeVideo(url)) {
+                if (fluxoUrl != null && fluxoUrl.startsWith("http")) alvo = fluxoUrl;
+                else return "semfluxo";
+            }
             if (!castDisponivel) return "sem";
-            castUrl = url;
+            castUrl = alvo;
             castTitulo = (titulo == null || titulo.trim().isEmpty()) ? "Click" : titulo.trim();
-            castAoVivo = aoVivo || ehAoVivo(url);
+            castAoVivo = aoVivo || ehAoVivo(alvo);
             runOnUiThread(MainActivity.this::abrirSeletorCast);
             return "ok";
         }

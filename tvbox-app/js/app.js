@@ -650,7 +650,7 @@ window.App = (function () {
     el.classList.add('ativa'); el.scrollTop = 0;
     telaAtual = 'detalhe';
     const fundo = item.fundo || item.capa;
-    const meta = [item.ano, item.genero, item.duracao, item.idioma].filter(Boolean);
+    const meta = [item.ano, item.genero, item.duracao, item.idioma ? 'Idioma: ' + item.idioma : ''].filter(Boolean);
     const ehSerie = item.tipo === 'serie';
     const selo = item.dublado ? 'Dublado' : (ehSerie ? 'Série' : 'Filme');
     const fav = () => favoritos.tem(item.id) ? '✓ Na Minha lista' : '+ Minha lista';

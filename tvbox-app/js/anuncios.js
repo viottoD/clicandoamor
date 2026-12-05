@@ -222,9 +222,31 @@
     }
   }
 
+  let ultimoFluxo = '', ultimoAvisoFluxo = 0;
+  function acharFluxo() {
+    let url = '';
+    document.querySelectorAll('video').forEach((v) => {
+      const s = v.currentSrc || '';
+      if (/^https?:/i.test(s)) url = s;
+    });
+    if (!url && document.documentElement) {
+      const m = (document.documentElement.innerHTML || '').match(/https?:[^"'\\\s>]+\.m3u8[^"'\\\s>]*/i);
+      if (m) url = m[0].replace(/\\\//g, '/');
+    }
+    return url;
+  }
+  function avisarFluxo() {
+    if (!ponte || !ponte.fluxo || EH_FRAME_ANUNCIO) return;
+    const url = acharFluxo();
+    if (!url || url === ultimoFluxo || Date.now() - ultimoAvisoFluxo < 2000) return;
+    ultimoFluxo = url;
+    ultimoAvisoFluxo = Date.now();
+    try { ponte.fluxo(url); } catch (e) {}
+  }
   let emAnuncio = false, ultimoSinal = 0, botaoFocado = null, ultimoClique = 0, pedidoVisto = 0;
   function verificar() {
     if (!document.body) return;
+    try { avisarFluxo(); } catch (e) {}
     if (window.__clictvLiberar) {
       emAnuncio = false;
       telaPreta(false);

@@ -22,7 +22,29 @@ window.OMDB = (function () {
     return { t, ano };
   }
 
-  function portugues(idioma) { return /portuguese|portugu[eê]s/i.test(idioma || ''); }
+  const NOMES = {
+    english: 'Inglês', portuguese: 'Português', spanish: 'Espanhol', french: 'Francês', german: 'Alemão',
+    italian: 'Italiano', japanese: 'Japonês', korean: 'Coreano', chinese: 'Chinês', mandarin: 'Mandarim',
+    cantonese: 'Cantonês', russian: 'Russo', arabic: 'Árabe', hindi: 'Hindi', turkish: 'Turco',
+    polish: 'Polonês', dutch: 'Holandês', swedish: 'Sueco', norwegian: 'Norueguês', danish: 'Dinamarquês',
+    finnish: 'Finlandês', greek: 'Grego', hebrew: 'Hebraico', thai: 'Tailandês', vietnamese: 'Vietnamita',
+    indonesian: 'Indonésio', ukrainian: 'Ucraniano', romanian: 'Romeno', hungarian: 'Húngaro',
+    czech: 'Tcheco', 'brazilian portuguese': 'Português'
+  };
+  function traduzir(idioma) {
+    return String(idioma || '').split(',').map((s) => {
+      const k = s.trim().toLowerCase();
+      return NOMES[k] || s.trim();
+    }).filter(Boolean).join(', ');
+  }
+
+  async function imdbDe(item) {
+    if (item.imdb) return item.imdb;
+    if (!item.tmdbId || !window.TMDB) return '';
+    const caminho = (item.tipo === 'serie' ? '/tv/' : '/movie/') + item.tmdbId + '/external_ids';
+    const d = await TMDB.pedir(caminho);
+    return d && d.imdb_id ? d.imdb_id : '';
+  }
 
   async function pedir(params, k) {
     const url = new URL(API);
@@ -40,12 +62,14 @@ window.OMDB = (function () {
     catch (e) { return { ok: false, erro: /Invalid API key/i.test(e.message) ? 'A OMDb não aceitou essa chave. Gere outra em omdbapi.com.' : 'Não consegui falar com a OMDb (' + e.message + ').' }; }
   }
 
+  function portugues(idioma) { return /portuguese|portugu[eê]s/i.test(idioma || ''); }
+
   function fichaDe(d) {
     const idioma = d.Language && d.Language !== 'N/A' ? d.Language : '';
     const genero = d.Genre && d.Genre !== 'N/A' ? d.Genre.split(',')[0].trim() : '';
     return {
       imdb: d.imdbID || '',
-      idioma,
+      idioma: traduzir(idioma),
       dublado: portugues(idioma),
       duracao: d.Runtime && d.Runtime !== 'N/A' ? d.Runtime : '',
       genero,
@@ -65,9 +89,18 @@ window.OMDB = (function () {
       const { t, ano } = limpar(item.titulo);
       const anoBusca = item.ano || ano;
       const tipo = item.tipo === 'serie' ? 'series' : 'movie';
-      const d = item.imdb
-        ? await pedir({ i: item.imdb })
-        : await pedir({ t, y: anoBusca, type: tipo });
+      let d = null;
+      const imdb = await imdbDe(item).catch(() => '');
+      if (imdb) {
+        item.imdb = imdb;
+        d = await pedir({ i: imdb });
+      } else {
+        try { d = await pedir({ t, y: anoBusca, type: tipo }); }
+        catch (e) {
+          if (!/not found/i.test(e.message)) throw e;
+          d = await pedir({ t, type: tipo });
+        }
+      }
       info = fichaDe(d);
       cache[k] = info;
       gravar('omdbCache', cache);
