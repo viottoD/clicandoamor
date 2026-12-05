@@ -80,18 +80,32 @@
   // ---------- tela preta ----------
   let estilo = null;
   const CSS = `
-    html, body { background: #000 !important; }
+    html, body { background: #090c16 !important; }
     body * { visibility: hidden !important; }
-    iframe, [data-clictv-pular], [data-clictv-pular] * { visibility: visible !important; }
+    iframe, #clictv-carregando, #clictv-carregando *, [data-clictv-pular], [data-clictv-pular] * { visibility: visible !important; }
     [data-clictv-pular] { z-index: 2147483647 !important; outline: 3px solid #fff !important; outline-offset: 2px; }
-    video { opacity: 0 !important; }`;
+    video { opacity: 0 !important; }
+    #clictv-carregando { position: fixed; inset: 0; z-index: 2147483646; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #090c16; font-family: system-ui, sans-serif; }
+    #clictv-carregando .marca { color: #eef1fb; font-size: 34px; font-weight: 800; letter-spacing: -.04em; }
+    #clictv-carregando .marca b { font-weight: 800; color: #ff4f9a; }
+    #clictv-carregando .roda { width: 54px; height: 54px; border-radius: 50%; border: 5px solid rgba(255,255,255,.12); border-top-color: #7c5cff; border-right-color: #ff4f9a; animation: clictv-gira .8s linear infinite; }
+    #clictv-carregando .msg { color: #9aa3c2; font-size: 16px; }
+    @keyframes clictv-gira { to { transform: rotate(360deg); } }`;
   function telaPreta(sim) {
     if (sim && !estilo) {
       estilo = document.createElement('style');
       estilo.textContent = CSS;
       (document.head || document.documentElement).appendChild(estilo);
+      if (!document.getElementById('clictv-carregando')) {
+        const box = document.createElement('div');
+        box.id = 'clictv-carregando';
+        box.innerHTML = '<div class="marca">Clic<b>k</b></div><div class="roda"></div><div class="msg">Carregando</div>';
+        (document.body || document.documentElement).appendChild(box);
+      }
     } else if (!sim && estilo) {
       estilo.remove(); estilo = null;
+      const box = document.getElementById('clictv-carregando');
+      if (box) box.remove();
       document.querySelectorAll('[data-clictv-pular]').forEach((el) => el.removeAttribute('data-clictv-pular'));
     }
   }
@@ -167,13 +181,20 @@
     '[aria-label="Play" i]', '[aria-label="Reproduzir" i]', '[title="Play" i]', '[class*="big-play" i]', '[class*="bigplay" i]'];
   const inicio = Date.now();
   let jaTocou = false, ultimoPlay = 0, conteudoAvisado = false, fimAnuncio = 0;
+  const relogioVideo = new WeakMap();
   function ehConteudo(v) {
-    if (!v || v.paused || v.ended) return false;
-    if (v.readyState < 2 && !(v.currentTime > 0.4)) return false;
+    if (!v || v.paused || v.ended || v.playbackRate > 2) return false;
     const r = v.getBoundingClientRect();
     if (r.width < 80 || r.height < 80) return false;
-    if (!isFinite(v.duration) || v.duration > 180) return true;
-    if ((v.duration === 0 || isNaN(v.duration)) && v.currentTime > 4) return true;
+    const agora = Date.now();
+    const info = relogioVideo.get(v) || { t: v.currentTime, desde: agora };
+    if (v.currentTime > info.t + 0.15) {
+      if (agora - info.desde > 2200) { relogioVideo.set(v, info); return true; }
+    } else if (agora - info.desde > 4000) {
+      info.desde = agora;
+      info.t = v.currentTime;
+    }
+    relogioVideo.set(v, info);
     return false;
   }
   function darPlay() {
@@ -204,6 +225,13 @@
   let emAnuncio = false, ultimoSinal = 0, botaoFocado = null, ultimoClique = 0, pedidoVisto = 0;
   function verificar() {
     if (!document.body) return;
+    if (window.__clictvLiberar) {
+      emAnuncio = false;
+      telaPreta(false);
+      semSom(false);
+      voltarVelocidade();
+      return;
+    }
     // Enquanto a tela está preta, os elementos ficam invisíveis; tira o estilo um instante para medir
     if (estilo) estilo.disabled = true;
     const noAr = !EH_FRAME_ANUNCIO && [...document.querySelectorAll('video')].some(ehConteudo);

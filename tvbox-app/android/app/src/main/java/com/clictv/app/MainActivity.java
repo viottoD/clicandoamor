@@ -350,6 +350,7 @@ public class MainActivity extends Activity {
                 anuncios.clear();
                 pularPronto.clear();
                 anuncioAcabouEm = 0;
+                if (embed != null) embed.evaluateJavascript("window.__clictvLiberar=true;", null);
                 atualizarSom();
             });
         }
@@ -444,11 +445,12 @@ public class MainActivity extends Activity {
 
     private View criarTelaCarregando() {
         float dp = getResources().getDisplayMetrics().density;
-        int vermelho = Color.parseColor("#E50914");
+        int violeta = Color.parseColor("#7C5CFF");
+        int magenta = Color.parseColor("#FF4F9A");
         FrameLayout tela = new FrameLayout(this);
-        tela.setBackgroundColor(Color.parseColor("#0B0B0F"));
+        tela.setBackgroundColor(Color.parseColor("#090C16"));
         tela.setClickable(true);          // o toque não passa para o anúncio por baixo
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) tela.setElevation(1000f * dp); // sempre por cima do vídeo
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) tela.setElevation(1000f * dp);
 
         LinearLayout meio = new LinearLayout(this);
         meio.setOrientation(LinearLayout.VERTICAL);
@@ -456,27 +458,45 @@ public class MainActivity extends Activity {
         int lado = (int) (24 * dp);
         meio.setPadding(lado, lado, lado, lado);
 
-        // Logo "Clic" + "TV" (TV em vermelho), em uma linha só
         LinearLayout logo = new LinearLayout(this);
         logo.setOrientation(LinearLayout.HORIZONTAL);
         logo.setGravity(Gravity.CENTER);
-        logo.addView(textoFixo("Clic", Color.WHITE, 36, true));
-        logo.addView(textoFixo("TV", vermelho, 36, true));
+        logo.addView(textoFixo("Clic", Color.WHITE, 40, true));
+        logo.addView(textoFixo("k", magenta, 40, true));
         meio.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        ProgressBar roda = new ProgressBar(this, null, android.R.attr.progressBarStyleLarge);
-        roda.setIndeterminate(true);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) roda.setIndeterminateTintList(ColorStateList.valueOf(vermelho));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (52 * dp), (int) (52 * dp));
-        lp.topMargin = (int) (22 * dp);
-        lp.bottomMargin = (int) (22 * dp);
+        View roda = new View(this) {
+            private final android.graphics.Paint tinta = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.RectF arco = new android.graphics.RectF();
+            private float angulo;
+            {
+                tinta.setStyle(android.graphics.Paint.Style.STROKE);
+                tinta.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                tinta.setStrokeWidth(5f * dp);
+            }
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                float borda = tinta.getStrokeWidth();
+                arco.set(borda, borda, getWidth() - borda, getHeight() - borda);
+                tinta.setShader(new android.graphics.SweepGradient(getWidth() / 2f, getHeight() / 2f,
+                        new int[] { 0x007C5CFF, violeta, magenta }, null));
+                canvas.save();
+                canvas.rotate(angulo, getWidth() / 2f, getHeight() / 2f);
+                canvas.drawArc(arco, 0, 300, false, tinta);
+                canvas.restore();
+                angulo = (angulo + 7f) % 360f;
+                if (getVisibility() == VISIBLE) postInvalidateOnAnimation();
+            }
+            @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); postInvalidateOnAnimation(); }
+        };
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (64 * dp), (int) (64 * dp));
+        lp.topMargin = (int) (26 * dp);
+        lp.bottomMargin = (int) (18 * dp);
         lp.gravity = Gravity.CENTER_HORIZONTAL;
         meio.addView(roda, lp);
 
-        // textos com acentos em código (á = á, … = …) para nunca aparecerem quebrados
-        meio.addView(textoFixo("Carregando a tela\u2026", Color.WHITE, 20, true),
+        meio.addView(textoFixo("Carregando", Color.WHITE, 18, true),
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView sub = textoFixo("Preparando o canal, s\u00f3 um instante", Color.parseColor("#9A9AA5"), 14, false);
+        TextView sub = textoFixo("S\u00f3 o v\u00eddeo do Click", Color.parseColor("#9AA3C2"), 14, false);
         sub.setPadding(0, (int) (6 * dp), 0, 0);
         meio.addView(sub, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -485,7 +505,7 @@ public class MainActivity extends Activity {
         botaoPular.setAllCaps(false);
         botaoPular.setTextColor(Color.WHITE);
         botaoPular.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) botaoPular.setBackgroundTintList(ColorStateList.valueOf(vermelho));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) botaoPular.setBackgroundTintList(ColorStateList.valueOf(violeta));
         botaoPular.setPadding((int) (28 * dp), (int) (10 * dp), (int) (28 * dp), (int) (10 * dp));
         botaoPular.setVisibility(View.GONE);
         botaoPular.setFocusable(true);
