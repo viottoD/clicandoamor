@@ -168,8 +168,13 @@
   const inicio = Date.now();
   let jaTocou = false, ultimoPlay = 0, conteudoAvisado = false, fimAnuncio = 0;
   function ehConteudo(v) {
-    if (!v || v.paused || v.ended || v.readyState < 2 || !visivel(v)) return false;
-    return !isFinite(v.duration) || v.duration <= 0 || v.duration > 180;
+    if (!v || v.paused || v.ended) return false;
+    if (v.readyState < 2 && !(v.currentTime > 0.4)) return false;
+    const r = v.getBoundingClientRect();
+    if (r.width < 80 || r.height < 80) return false;
+    if (!isFinite(v.duration) || v.duration > 180) return true;
+    if ((v.duration === 0 || isNaN(v.duration)) && v.currentTime > 4) return true;
+    return false;
   }
   function darPlay() {
     const depoisDoAnuncio = fimAnuncio && Date.now() - fimAnuncio < 25000;
@@ -201,6 +206,22 @@
     if (!document.body) return;
     // Enquanto a tela está preta, os elementos ficam invisíveis; tira o estilo um instante para medir
     if (estilo) estilo.disabled = true;
+    const noAr = !EH_FRAME_ANUNCIO && [...document.querySelectorAll('video')].some(ehConteudo);
+    if (noAr) {
+      if (estilo) { estilo.disabled = false; }
+      emAnuncio = false;
+      ultimoSinal = 0;
+      telaPreta(false);
+      semSom(false);
+      voltarVelocidade();
+      jaTocou = true;
+      if (!conteudoAvisado && ponte && ponte.conteudo) {
+        conteudoAvisado = true;
+        try { ponte.conteudo(id); } catch (e) {}
+        try { if (ponte.anuncio) ponte.anuncio(id, false, false); } catch (e) {}
+      }
+      return;
+    }
     const botoes = botoesPular();
     const forte = temMarca() || botoes.length > 0 || (EH_FRAME_ANUNCIO && videoTocando());
     const anuncio = forte || temTextoAnuncio();

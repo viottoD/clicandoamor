@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
     private final java.util.HashMap<String, Long> anuncios = new java.util.HashMap<>(); // partes da página com anúncio passando
     private boolean somCortado;
     private boolean esperandoConteudo;   // tela de carregando desde que o canal abre, até o vídeo começar
+    private boolean videoNoAr;           // o canal já começou: a tela preta não pode voltar por cima
     private long abriuEm, anuncioAcabouEm;
     private final java.util.HashSet<String> pularPronto = new java.util.HashSet<>(); // partes com botão Pular ativo
     private volatile int pedidosPular;            // vezes que o usuário apertou "Pular anúncio" na tela de carregando
@@ -295,6 +296,7 @@ public class MainActivity extends Activity {
         embed.removeCallbacks(vigiaAnuncios);
         embed.postDelayed(vigiaAnuncios, 1000);
         esperandoConteudo = true;            // já começa com a tela de carregando
+        videoNoAr = false;
         abriuEm = SystemClock.uptimeMillis();
         mostrarCarregando(true);
         embedCarregou = false;
@@ -311,6 +313,7 @@ public class MainActivity extends Activity {
         embed.stopLoading();
         embed.removeCallbacks(vigiaAnuncios);
         anuncios.clear();
+        videoNoAr = false;
         atualizarSom();
         embed.loadUrl("about:blank"); // para o som/vídeo
         embed.setVisibility(View.GONE);
@@ -330,6 +333,7 @@ public class MainActivity extends Activity {
         public void anuncio(final String id, final boolean ativo, final boolean pronto) {
             runOnUiThread(() -> {
                 if (id == null) return;
+                if (ativo && videoNoAr) return; // o canal já está na tela: não cobre de novo
                 if (ativo) anuncios.put(id, SystemClock.uptimeMillis());
                 else anuncios.remove(id);
                 if (ativo && pronto) pularPronto.add(id); else pularPronto.remove(id);
@@ -341,8 +345,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void conteudo(final String id) {
             runOnUiThread(() -> {
-                if (!esperandoConteudo) return;
+                videoNoAr = true;
                 esperandoConteudo = false;
+                anuncios.clear();
+                pularPronto.clear();
+                anuncioAcabouEm = 0;
                 atualizarSom();
             });
         }
