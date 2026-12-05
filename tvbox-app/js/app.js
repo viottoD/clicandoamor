@@ -408,6 +408,7 @@ window.App = (function () {
         <div style="min-width:0">
           <h1 class="titulo-secao" id="fm-titulo">Filmes</h1>
           <p class="sub-secao" id="fm-sub">${dados.filmes.length} filmes</p>
+          <div class="chips" id="fm-idiomas"></div>
           <div class="grade" id="grade-filmes"></div>
         </div>
       </div>`;
@@ -419,6 +420,7 @@ window.App = (function () {
         <div style="min-width:0">
           <h1 class="titulo-secao" id="sr-titulo">Séries</h1>
           <p class="sub-secao" id="sr-sub">${dados.series.length} séries</p>
+          <div class="chips" id="sr-idiomas"></div>
           <div class="grade" id="grade-series"></div>
         </div>
       </div>`;
@@ -677,6 +679,7 @@ window.App = (function () {
             <div class="botoes">
               ${ehSerie ? '' : `<button class="btn btn-play focusable" id="btn-assistir">▶ ${cont ? 'Continuar' : 'Assistir'}</button>`}
               ${cont ? '<button class="btn btn-sec focusable" id="btn-inicio">↺ Do início</button>' : ''}
+              <button class="btn btn-sec focusable" id="btn-tv">Transmitir</button>
               <button class="btn btn-sec focusable" id="btn-fav">${fav()}</button>
             </div>
           </div>
@@ -696,6 +699,19 @@ window.App = (function () {
     };
 
     $('#btn-fav', el).onclick = (e) => { favoritos.alternar(item.id); e.currentTarget.textContent = fav(); };
+    const alvoTv = () => {
+      if (!ehSerie) return { titulo: item.titulo, url: item.url, id: item.id, embed: !!item.embed, alternativas: item.alternativas };
+      const t = (item.temporadas || [])[temporadaIni || 0] || (item.temporadas || [])[0];
+      const ep = t && (t.episodios || [])[0];
+      if (!ep) return null;
+      return { titulo: item.titulo, sub: 'T' + t.numero + ' · E' + ep.numero, url: ep.url, id: ep.id, embed: !!ep.embed, alternativas: ep.alternativas };
+    };
+    $('#btn-tv', el).onclick = () => {
+      const alvo = alvoTv();
+      if (!alvo || !Player.linkValido(alvo.url)) { toast(ehSerie ? 'Espere as temporadas carregarem.' : 'Este título não tem link.'); return; }
+      Player.abrir({ lista: [alvo], aoFechar: () => abrirDetalhe(item.id, temporadaIni) });
+      setTimeout(() => Player.espelhar(), 500);
+    };
     if (!ehSerie) {
       const tocar = () => Player.abrir({ lista: [{ titulo: item.titulo, sub: meta.join(' · '), url: item.url, id: item.id, embed: !!item.embed, alternativas: item.alternativas }], aoFechar: () => abrirDetalhe(item.id) });
       $('#btn-assistir', el).onclick = tocar;
@@ -863,15 +879,25 @@ window.App = (function () {
       selecionar(+b.dataset.grupo);
       Nav.primeiro('#' + grade.id + ' .focusable');
     };
+    const chips = serie ? $('#sr-idiomas') : $('#fm-idiomas');
+    if (chips) {
+      const opcoes = grupos.filter((g) => g.nome === 'Todos' || g.nome === 'Dublado' || porIdioma.has(g.nome));
+      chips.innerHTML = opcoes.map((g) => `<button class="chip focusable" data-idioma-grupo="${grupos.indexOf(g)}">${esc(g.nome)}</button>`).join('');
+      chips.onclick = (e) => {
+        const b = e.target.closest('[data-idioma-grupo]');
+        if (!b) return;
+        selecionar(+b.dataset.idiomaGrupo);
+        $$('.chip', chips).forEach((c) => c.classList.toggle('ativo', c === b));
+      };
+    }
     selecionar(0);
+    if (chips) { const primeiro = $('.chip', chips); if (primeiro) primeiro.classList.add('ativo'); }
     pedirIdiomas(lista, tela);
   }
 
   function pedirIdiomas(lista, tela) {
-    if (lista._pedido) return;
-    const falta = lista.filter((i) => i && !i.omdbOk && !i.omdbBusca).slice(0, 20);
+    const falta = lista.filter((i) => i && !i.omdbOk && !i.omdbBusca).slice(0, 12);
     if (!falta.length) return;
-    lista._pedido = true;
     Promise.all(falta.map((item) => OMDB.completar(item).then(() => { item.omdbOk = true; }).catch(() => { item.omdbOk = true; })))
       .then(() => { if (telaAtual === tela) montarGrupos(tela); });
   }

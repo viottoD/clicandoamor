@@ -69,7 +69,13 @@ jobs:
         working-directory: tvbox-app/android
         env:
           CLICTV_KEYSTORE_PASSWORD: ${{ secrets.CLICTV_KEYSTORE_PASSWORD || 'clictv-chave-cache' }}
-        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon
+        run: |
+          for i in 1 2 3; do
+            gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon && exit 0
+            echo "O Maven recusou o download. Nova tentativa em 45s ($i)."
+            sleep 45
+          done
+          exit 1
 
       - name: Renomear
         run: cp tvbox-app/android/app/build/outputs/apk/release/app-release.apk ClicTV.apk

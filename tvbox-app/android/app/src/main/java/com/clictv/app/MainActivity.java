@@ -1,8 +1,8 @@
 package com.clictv.app;
 
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.app.DownloadManager;
+import androidx.appcompat.app.AppCompatActivity;
 import android.app.UiModeManager;
 import android.content.BroadcastReceiver;
 import android.content.ActivityNotFoundException;
@@ -67,7 +67,7 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient;
  * Orientação: na TV box fica sempre deitado; no celular/tablet gira livremente
  * (respeitando a trava de rotação) e deita sozinho enquanto um vídeo está tocando.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends AppCompatActivity {
 
     private WebView web;
     private FrameLayout raiz;
@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
     private long downloadAtualizacao = -1;
     private boolean castDisponivel;
     private String castUrl;
+    private int tentativasEnvio;
     private String castTitulo = "Click";
     private boolean castAoVivo;
     private volatile String fluxoUrl;
@@ -638,7 +639,25 @@ public class MainActivity extends Activity {
     }
 
     private void enviarParaTv(CastSession sessao) {
-        if (castUrl == null) return;
+        if (sessao == null || !sessao.isConnected()) return;
+        if ((castUrl == null || !ehArquivoDeVideo(castUrl)) && fluxoUrl != null && fluxoUrl.startsWith("http")) {
+            castUrl = fluxoUrl;
+            castAoVivo = castAoVivo || ehAoVivo(fluxoUrl);
+        }
+        if (castUrl == null || !ehArquivoDeVideo(castUrl)) {
+            if (tentativasEnvio < 8) {
+                tentativasEnvio++;
+                if (tentativasEnvio == 1) aviso("A TV foi escolhida. O vídeo vai assim que a imagem começar.");
+                web.postDelayed(() -> {
+                    try {
+                        CastSession atual = CastContext.getSharedInstance(this).getSessionManager().getCurrentCastSession();
+                        if (atual != null && atual.isConnected()) enviarParaTv(atual);
+                    } catch (Exception e) { /* sessão já acabou */ }
+                }, 2000);
+            } else aviso("A TV não recebeu o arquivo deste vídeo.");
+            return;
+        }
+        tentativasEnvio = 0;
         RemoteMediaClient cliente = sessao.getRemoteMediaClient();
         if (cliente == null) { aviso("A TV conectou, mas não aceitou o vídeo."); return; }
         String u = castUrl.toLowerCase();
@@ -704,17 +723,8 @@ public class MainActivity extends Activity {
         public String transmitir(String url, String titulo, boolean aoVivo, boolean embed) {
             if (url == null || !url.startsWith("http")) return "vazio";
             String alvo = url;
-            if (embed && !ehArquivoDeVideo(url)) {
-                if (fluxoUrl != null && fluxoUrl.startsWith("http")) alvo = fluxoUrl;
-                else {
-                    runOnUiThread(() -> new android.app.AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Transmitir")
-                            .setMessage("O vídeo ainda não liberou o arquivo para a TV. Espere a imagem aparecer e toque em Transmitir de novo.")
-                            .setPositiveButton("Ok", null)
-                            .show());
-                    return "semfluxo";
-                }
-            }
+            if (embed && !ehArquivoDeVideo(url) && fluxoUrl != null && fluxoUrl.startsWith("http")) alvo = fluxoUrl;
+            else if (embed && !ehArquivoDeVideo(url)) alvo = null;
             if (!castDisponivel) {
                 runOnUiThread(() -> new android.app.AlertDialog.Builder(MainActivity.this)
                         .setTitle("Transmitir")
@@ -724,6 +734,7 @@ public class MainActivity extends Activity {
                 return "sem";
             }
             castUrl = alvo;
+            tentativasEnvio = 0;
             castTitulo = (titulo == null || titulo.trim().isEmpty()) ? "Click" : titulo.trim();
             castAoVivo = aoVivo || ehAoVivo(alvo);
             runOnUiThread(MainActivity.this::abrirSeletorCast);

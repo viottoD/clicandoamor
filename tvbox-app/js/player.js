@@ -405,8 +405,7 @@ window.Player = (function () {
     const url = it.url.trim();
     if (window.AndroidApp && window.AndroidApp.transmitir) {
       const r = window.AndroidApp.transmitir(url, it.titulo || '', !!aoVivo, !!it.embed);
-      if (r === 'pagina' || r === 'semfluxo' || r === 'sem' || r === 'vazio') return;
-      if (r === 'ok') return;
+      if (r === 'ok') { App.toast('Escolha a TV na lista.'); return; }
       return;
     }
     if (!it.embed && video.remote && video.remote.prompt) {
