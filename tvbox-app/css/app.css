@@ -235,6 +235,8 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #menu-idioma { position: absolute; top: 64px; right: 16px; z-index: 6; pointer-events: auto; max-width: min(420px, 92vw); margin: 0; padding: 10px; border-radius: 16px; background: rgba(9,12,22,.94); border: 1px solid rgba(255,255,255,.12); }
 #menu-idioma .chip, .pi-idiomas .chip { background: rgba(255,255,255,.08); }
 #player.modo-embed #pi-idiomas, #player.modo-yt #pi-idiomas { display: none; }
+#player.modo-embed #pt-idioma, #player.modo-yt #pt-idioma { display: inline-flex; }
+#menu-idioma { z-index: 8; }
 .pi-barra { height: 5px; background: rgba(255,255,255,.18); border-radius: 5px; overflow: hidden; }
 #pi-progresso, #atu-progresso { height: 100%; width: 0; background: var(--gradiente); transition: width .5s; }
 #atu-barra { margin-top: 16px; height: 8px; }
@@ -262,7 +264,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .nav-link svg { display: none; }
 
 /* ---------- CONTROLES DE TOQUE DO PLAYER ---------- */
-#player-toque { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between;
+#player-toque { position: absolute; inset: 0; z-index: 4; display: none; flex-direction: column; justify-content: space-between;
   background: linear-gradient(rgba(4,6,14,.7), rgba(4,6,14,0) 28%, rgba(4,6,14,0) 66%, rgba(4,6,14,.8));
   opacity: 0; pointer-events: none; transition: opacity .2s; }
 body.toque #player-toque, #player.modo-yt #player-toque, #player.modo-embed #player-toque { display: flex; }
@@ -270,7 +272,7 @@ body.toque #player-info { display: none; }
 /* no celular a mensagem fica abaixo dos botões, para não cobri-los */
 body.toque #player-msg { top: auto; bottom: 96px; transform: translateX(-50%); max-width: 92%; z-index: 3; }
 #player-toque.visivel { opacity: 1; pointer-events: auto; }
-.pt-topo { display: flex; align-items: center; gap: 10px;
+.pt-topo { display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
   padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px)); }
 .pt-titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pt-titulo b, .pt-titulo small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

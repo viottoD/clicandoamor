@@ -86,6 +86,8 @@ public class MainActivity extends AppCompatActivity {
     private volatile int pedidosPular;            // vezes que o usuário apertou "Pular anúncio" na tela de carregando
     private View telaCarregando;         // arte "Carregando a tela" por cima do anúncio
     private Button botaoPular;
+    private Button botaoIdioma;
+    private FrameLayout painelIdioma;
     private long prontoDesde;
     private boolean ehTv;
     private ValueCallback<Uri[]> arquivoEscolhido;
@@ -324,6 +326,8 @@ public class MainActivity extends AppCompatActivity {
         embed.onResume();
         embed.loadUrl(url);
         embed.requestFocus();
+        mostrarBotaoIdioma(true);
+        if (telaCarregando != null && telaCarregando.getVisibility() == View.VISIBLE) telaCarregando.bringToFront();
     }
 
     private void esconderEmbed() {
@@ -336,6 +340,7 @@ public class MainActivity extends AppCompatActivity {
         atualizarSom();
         embed.loadUrl("about:blank"); // para o som/vídeo
         embed.setVisibility(View.GONE);
+        mostrarBotaoIdioma(false);
         web.requestFocus();
     }
 
@@ -473,8 +478,143 @@ public class MainActivity extends AppCompatActivity {
             botaoPular.setVisibility(View.GONE);
             overlayDesde = 0;
             prontoDesde = 0;
-            if (embedAberto()) embed.requestFocus();
+            if (embedAberto()) {
+                mostrarBotaoIdioma(true);
+                embed.requestFocus();
+            }
         }
+    }
+
+    /** Por cima do player da página: o WebView do embed cobre o botão Idioma do site. */
+    private void mostrarBotaoIdioma(boolean sim) {
+        if (!sim) {
+            if (botaoIdioma != null) botaoIdioma.setVisibility(View.GONE);
+            fecharPainelIdioma();
+            return;
+        }
+        if (botaoIdioma == null) {
+            float dp = getResources().getDisplayMetrics().density;
+            botaoIdioma = new Button(this);
+            botaoIdioma.setText("Idioma");
+            botaoIdioma.setAllCaps(false);
+            botaoIdioma.setTextColor(Color.WHITE);
+            botaoIdioma.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+            botaoIdioma.setPadding((int) (16 * dp), (int) (8 * dp), (int) (16 * dp), (int) (8 * dp));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                botaoIdioma.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E615192C")));
+                botaoIdioma.setElevation(24f * dp);
+            }
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.END);
+            lp.topMargin = (int) (14 * dp);
+            lp.rightMargin = (int) (14 * dp);
+            raiz.addView(botaoIdioma, lp);
+            botaoIdioma.setOnClickListener(v -> pedirIdiomas());
+        }
+        botaoIdioma.setVisibility(View.VISIBLE);
+        botaoIdioma.bringToFront();
+    }
+
+    private void pedirIdiomas() {
+        if (web == null) return;
+        web.evaluateJavascript(
+                "(function(){try{var l=(window.Player&&Player.idiomas)?Player.idiomas():[];return JSON.stringify(l)}catch(e){return '[]'}})()",
+                valor -> runOnUiThread(() -> desenharPainelIdioma(lerIdiomas(valor))));
+    }
+
+    private org.json.JSONArray lerIdiomas(String valor) {
+        org.json.JSONArray out = new org.json.JSONArray();
+        java.util.LinkedHashMap<String, Boolean> mapa = new java.util.LinkedHashMap<>();
+        String cru = valor == null ? "" : valor.trim();
+        if (cru.startsWith("\"")) {
+            try { cru = new org.json.JSONArray("[" + cru + "]").getString(0); } catch (Exception e) { cru = ""; }
+        }
+        somarIdiomas(mapa, cru);
+        somarIdiomas(mapa, faixasJson);
+        for (java.util.Map.Entry<String, Boolean> e : mapa.entrySet()) {
+            org.json.JSONObject o = new org.json.JSONObject();
+            try {
+                o.put("nome", e.getKey());
+                o.put("ativo", e.getValue());
+                out.put(o);
+            } catch (Exception ignorado) { }
+        }
+        return out;
+    }
+
+    private void somarIdiomas(java.util.LinkedHashMap<String, Boolean> mapa, String json) {
+        if (json == null || !json.startsWith("[")) return;
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(json);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                String nome = o.optString("nome", "").trim();
+                if (nome.isEmpty()) continue;
+                boolean ativo = o.optBoolean("ativo");
+                if (!mapa.containsKey(nome) || ativo) mapa.put(nome, ativo);
+            }
+        } catch (Exception ignorado) { }
+    }
+
+    private void desenharPainelIdioma(org.json.JSONArray lista) {
+        fecharPainelIdioma();
+        float dp = getResources().getDisplayMetrics().density;
+        painelIdioma = new FrameLayout(this);
+        painelIdioma.setBackgroundColor(Color.parseColor("#CC090C16"));
+        painelIdioma.setClickable(true);
+        painelIdioma.setOnClickListener(v -> fecharPainelIdioma());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) painelIdioma.setElevation(40f * dp);
+
+        LinearLayout cartao = new LinearLayout(this);
+        cartao.setOrientation(LinearLayout.VERTICAL);
+        cartao.setBackgroundColor(Color.parseColor("#15192C"));
+        int p = (int) (18 * dp);
+        cartao.setPadding(p, p, p, p);
+        cartao.setClickable(true);
+        cartao.addView(textoFixo("Idioma", Color.WHITE, 20, true));
+        TextView sub = textoFixo(lista.length() == 0 ? "Este vídeo não informou outra faixa." : "Toque no idioma para trocar o áudio.", Color.parseColor("#9AA3C2"), 14, false);
+        sub.setSingleLine(false);
+        sub.setPadding(0, (int) (6 * dp), 0, (int) (12 * dp));
+        cartao.addView(sub);
+        for (int i = 0; i < lista.length(); i++) {
+            org.json.JSONObject o = lista.optJSONObject(i);
+            if (o == null) continue;
+            String nome = o.optString("nome");
+            boolean ativo = o.optBoolean("ativo");
+            Button b = new Button(this);
+            b.setAllCaps(false);
+            b.setText(ativo ? nome + "  ·  tocando" : nome);
+            b.setTextColor(Color.WHITE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(ativo ? "#FF4F9A" : "#7C5CFF")));
+            }
+            b.setOnClickListener(v -> {
+                String q = org.json.JSONObject.quote(nome);
+                if (web != null) web.evaluateJavascript("window.Player&&Player.escolherIdioma&&Player.escolherIdioma(" + q + ")", null);
+                if (embed != null) embed.evaluateJavascript("window.__clictvIdioma&&__clictvIdioma(" + q + ")", null);
+                fecharPainelIdioma();
+                aviso("Idioma: " + nome);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = (int) (8 * dp);
+            cartao.addView(b, lp);
+        }
+        Button fechar = new Button(this);
+        fechar.setAllCaps(false);
+        fechar.setText("Fechar");
+        fechar.setTextColor(Color.WHITE);
+        fechar.setOnClickListener(v -> fecharPainelIdioma());
+        cartao.addView(fechar);
+        painelIdioma.addView(cartao, new FrameLayout.LayoutParams((int) (320 * dp), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        raiz.addView(painelIdioma, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        painelIdioma.bringToFront();
+    }
+
+    private void fecharPainelIdioma() {
+        if (painelIdioma != null) { raiz.removeView(painelIdioma); painelIdioma = null; }
+        if (botaoIdioma != null && botaoIdioma.getVisibility() == View.VISIBLE) botaoIdioma.bringToFront();
     }
 
     private View criarTelaCarregando() {
