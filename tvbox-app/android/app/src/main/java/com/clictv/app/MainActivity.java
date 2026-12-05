@@ -675,7 +675,7 @@ public class MainActivity extends Activity {
             castUrl = url;
             castTitulo = (titulo == null || titulo.trim().isEmpty()) ? "Click" : titulo.trim();
             castAoVivo = aoVivo || ehAoVivo(url);
-            runOnUiThread(this::abrirSeletorCast);
+            runOnUiThread(MainActivity.this::abrirSeletorCast);
             return "ok";
         }
 
