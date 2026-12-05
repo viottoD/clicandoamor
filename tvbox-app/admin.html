@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ClicTV · Painel</title>
 <meta name="theme-color" content="#090c16">
-<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="icon" href="img/logo-wordmark.png" type="image/png">
 <style>
   :root { --bg:#090c16; --bg2:#10152a; --card:#19203c; --linha:#242d50; --t:#eef1fb; --t2:#9aa3c2;
     --d:#7c5cff; --d2:#ff4f9a; --grad:linear-gradient(120deg,#7c5cff,#ff4f9a); --aviso:#c98a14; --perigo:#3a1830; }
@@ -13,7 +13,7 @@
   body { margin:0; background:var(--bg); color:var(--t); font-family:"Inter","Segoe UI",system-ui,Roboto,Arial,sans-serif; font-size:14px; -webkit-font-smoothing:antialiased; }
   header { display:flex; align-items:center; gap:18px; padding:14px 24px; background:rgba(16,21,42,.97); border-bottom:1px solid var(--linha); position:sticky; top:0; z-index:3; flex-wrap:wrap; }
   .marca { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:800; letter-spacing:-.03em; }
-  .marca img { width:30px; height:30px; }
+  .marca img { width:auto; height:42px; }
   .marca b { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
   .marca small { color:var(--t2); font-size:14px; font-weight:600; letter-spacing:0; padding-left:10px; border-left:1px solid var(--linha); }
   .abas { display:flex; gap:4px; background:var(--bg); padding:4px; border-radius:999px; border:1px solid var(--linha); }
@@ -41,7 +41,7 @@
 </head>
 <body>
 <header>
-  <div class="marca"><img src="img/logo.svg" alt="" width="30" height="30"><span>clic<b>tv</b></span><small>Painel de links</small></div>
+  <div class="marca"><img src="img/logo-wordmark.png" alt="Clicando Amor" height="42"><small>Painel de links</small></div>
   <div class="abas">
     <button class="aba ativa" data-aba="aoVivo">Ao Vivo</button>
     <button class="aba" data-aba="filmes">Filmes</button>

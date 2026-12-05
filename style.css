@@ -32,13 +32,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .pular:focus { left: 8px; }
 
 /* ---------- MARCA ---------- */
-.logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 1.45rem; font-weight: 600; letter-spacing: -.01em; line-height: 1; }
-.logo img { width: 38px; height: 38px; }
+.logo { display: inline-flex; align-items: center; line-height: 1; }
+.logo img { width: auto; height: 64px; }
 .logo em { font-style: italic; font-weight: 500; color: var(--rose); }
 
 /* ---------- CABEÇALHO ---------- */
 .cabecalho { position: sticky; top: 0; z-index: 50; background: rgba(251, 246, 241, .94); border-bottom: 1px solid var(--linha); }
-.navegacao { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 72px; }
+.navegacao { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 84px; }
 .nav-menu { display: flex; align-items: center; gap: 8px; }
 .nav-menu a { display: block; padding: 8px 16px; border-radius: 999px; font-weight: 500; font-size: .97rem; color: var(--tinta-2); transition: color .2s, background-color .2s; }
 .nav-menu a:hover, .nav-menu a[aria-current="page"] { color: var(--tinta); background: var(--blush); }
@@ -83,7 +83,7 @@ h1 em, h2 em { font-style: italic; font-weight: 500; color: var(--rose); }
 .colagem .f2, .colagem .f3 { aspect-ratio: 4 / 5; }
 .colagem .f3 { transform: translateY(28px); }
 .colagem-selo { position: absolute; left: -18px; bottom: 40px; display: flex; align-items: center; gap: 12px; background: var(--papel); padding: 12px 18px 12px 12px; border-radius: 999px; box-shadow: var(--sombra); font-weight: 600; font-size: .92rem; }
-.colagem-selo img { width: 36px; height: 36px; }
+.colagem-selo img { width: 48px; height: auto; }
 
 /* ---------- SOBRE ---------- */
 .sobre { background: var(--papel); border-top: 1px solid var(--linha); border-bottom: 1px solid var(--linha); }
@@ -130,8 +130,7 @@ h1 em, h2 em { font-style: italic; font-weight: 500; color: var(--rose); }
 /* ---------- RODAPÉ ---------- */
 .rodape { padding: 40px 0; border-top: 1px solid var(--linha); color: var(--tinta-2); font-size: .92rem; }
 .rodape .container { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.rodape .logo { font-size: 1.15rem; color: var(--tinta); }
-.rodape .logo img { width: 30px; height: 30px; }
+.rodape .logo img { width: auto; height: 52px; }
 
 /* ---------- RESPONSIVO ---------- */
 @media (max-width: 900px) {
