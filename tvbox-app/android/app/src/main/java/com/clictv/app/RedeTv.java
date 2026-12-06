@@ -27,12 +27,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * O Click nesta rede Wi-Fi.
- * O celular serve o app (navegador da smart TV abre o endereço) e acha
- * outros Click e TVs DLNA na mesma rede.
+ * O Click nesta rede Wi-Fi: acha outros Click e TVs DLNA e manda para elas
+ * só o arquivo do vídeo. A tela do celular nunca é espelhada.
  */
 public class RedeTv {
     public interface AoReceber {
@@ -63,8 +61,6 @@ public class RedeTv {
     private ServerSocket servidor;
     private int porta;
     private volatile boolean vivo;
-    private volatile String comando = "{\"seq\":0}";
-    private final AtomicInteger seq = new AtomicInteger();
     private NsdManager nsd;
     private NsdManager.RegistrationListener registro;
     private NsdManager.DiscoveryListener descoberta;
@@ -105,27 +101,6 @@ public class RedeTv {
         soltarMulticast();
     }
 
-    /** Endereço para abrir no navegador da TV. Vazio se o servidor não subiu. */
-    public String urlDoApp() {
-        String ip = ipLocal();
-        if (ip == null || porta <= 0) return "";
-        return "http://" + ip + ":" + porta + "/";
-    }
-
-    public void definirComando(String url, String titulo, boolean aoVivo, boolean embed) {
-        int n = url == null || url.isEmpty() ? seq.get() : seq.incrementAndGet();
-        StringBuilder j = new StringBuilder();
-        j.append("{\"seq\":").append(n);
-        if (url != null && url.startsWith("http")) {
-            j.append(",\"acao\":\"tocar\",\"url\":").append(org.json.JSONObject.quote(url));
-            j.append(",\"titulo\":").append(org.json.JSONObject.quote(titulo == null ? "Click" : titulo));
-            j.append(",\"aoVivo\":").append(aoVivo);
-            j.append(",\"embed\":").append(embed);
-        }
-        j.append('}');
-        comando = j.toString();
-    }
-
     public boolean enviarApp(Aparelho ap, String url, String titulo, boolean aoVivo, boolean embed) {
         if (ap == null || !"click".equals(ap.tipo) || url == null || !url.startsWith("http")) return false;
         String corpo = "{\"url\":" + org.json.JSONObject.quote(url)
@@ -134,17 +109,24 @@ public class RedeTv {
         return post("http://" + ap.host + ":" + ap.porta + "/receber", corpo);
     }
 
-    public boolean enviarVideo(Aparelho ap, String url, String titulo) {
+    public boolean enviarVideo(Aparelho ap, String url, String titulo, String mime) {
         if (ap == null || ap.controle == null || url == null || !url.startsWith("http")) return false;
         String nome = titulo == null ? "Click" : titulo;
+        String tipoRes = mime == null ? "video/mp4" : mime;
         String inner = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>"
                 + escapar(nome)
-                + "</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo=\"http-get:*:video/mp4:*\">"
+                + "</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo=\"http-get:*:" + tipoRes + ":*\">"
                 + escapar(url) + "</res></item></DIDL-Lite>";
+        String parar = soap("Stop", "<InstanceID>0</InstanceID>");
+        postSoap(ap.controle, "urn:schemas-upnp-org:service:AVTransport:1#Stop", parar); // algumas TVs recusam trocar com vídeo tocando
         String set = soap("SetAVTransportURI", "<InstanceID>0</InstanceID><CurrentURI>" + escapar(url) + "</CurrentURI><CurrentURIMetaData>" + escapar(inner) + "</CurrentURIMetaData>");
+        if (!postSoap(ap.controle, "urn:schemas-upnp-org:service:AVTransport:1#SetAVTransportURI", set)) return false;
         String play = soap("Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
-        return postSoap(ap.controle, "urn:schemas-upnp-org:service:AVTransport:1#SetAVTransportURI", set)
-                && postSoap(ap.controle, "urn:schemas-upnp-org:service:AVTransport:1#Play", play);
+        for (int i = 0; i < 3; i++) {
+            if (postSoap(ap.controle, "urn:schemas-upnp-org:service:AVTransport:1#Play", play)) return true;
+            try { Thread.sleep(600); } catch (InterruptedException e) { return false; }
+        }
+        return false;
     }
 
     public void procurar(AoAchar aoAchar) {
@@ -220,7 +202,7 @@ public class RedeTv {
                 }
             }
             int corpoInicio = cabe + 4;
-            byte[] corpo = new byte[Math.max(0, tamanho)];
+            byte[] corpo = new byte[Math.max(0, Math.min(tamanho, 16384))];
             int ja = Math.max(0, tudo.length - corpoInicio);
             if (ja > 0) System.arraycopy(tudo, corpoInicio, corpo, 0, Math.min(ja, corpo.length));
             while (ja < corpo.length) {
@@ -228,13 +210,9 @@ public class RedeTv {
                 if (n < 0) break;
                 ja += n;
             }
-            if ("/comando".equals(caminho)) {
-                responder(s, 200, "application/json; charset=utf-8", comando.getBytes(StandardCharsets.UTF_8));
-            } else if ("/receber".equals(caminho) && "POST".equals(metodo)) {
+            if ("/receber".equals(caminho) && "POST".equals(metodo)) {
                 tratarReceber(new String(corpo, StandardCharsets.UTF_8), aoReceber);
                 responder(s, 200, "application/json", "{\"ok\":true}".getBytes(StandardCharsets.UTF_8));
-            } else if ("GET".equals(metodo) || "HEAD".equals(metodo)) {
-                servirArquivo(s, caminho, "HEAD".equals(metodo));
             } else {
                 responder(s, 404, "text/plain", "nao".getBytes(StandardCharsets.UTF_8));
             }
@@ -253,25 +231,6 @@ public class RedeTv {
         } catch (Exception ignorado) { }
     }
 
-    private void servirArquivo(Socket s, String caminho, boolean soCabeca) throws Exception {
-        if (caminho.contains("..")) { responder(s, 403, "text/plain", "nao".getBytes(StandardCharsets.UTF_8)); return; }
-        if ("/".equals(caminho)) caminho = "/index.html";
-        String asset = "www" + caminho;
-        byte[] bytes;
-        try (InputStream in = ctx.getAssets().open(asset)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            bytes = out.toByteArray();
-        } catch (Exception e) {
-            responder(s, 404, "text/plain", "nao".getBytes(StandardCharsets.UTF_8));
-            return;
-        }
-        if (soCabeca) bytes = new byte[0];
-        responder(s, 200, tipo(caminho), bytes);
-    }
-
     private static void responder(Socket s, int codigo, String tipo, byte[] corpo) throws Exception {
         String frase = codigo == 200 ? "OK" : "ERRO";
         byte[] cabeca = ("HTTP/1.1 " + codigo + " " + frase + "\r\nContent-Type: " + tipo
@@ -282,20 +241,6 @@ public class RedeTv {
         out.write(cabeca);
         out.write(corpo);
         out.flush();
-    }
-
-    private static String tipo(String caminho) {
-        String c = caminho.toLowerCase(Locale.ROOT);
-        if (c.endsWith(".html")) return "text/html; charset=utf-8";
-        if (c.endsWith(".js")) return "text/javascript; charset=utf-8";
-        if (c.endsWith(".css")) return "text/css; charset=utf-8";
-        if (c.endsWith(".json")) return "application/json";
-        if (c.endsWith(".svg")) return "image/svg+xml";
-        if (c.endsWith(".png")) return "image/png";
-        if (c.endsWith(".jpg") || c.endsWith(".jpeg")) return "image/jpeg";
-        if (c.endsWith(".webp")) return "image/webp";
-        if (c.endsWith(".m3u8")) return "application/vnd.apple.mpegurl";
-        return "application/octet-stream";
     }
 
     private void anunciar() {
@@ -342,21 +287,29 @@ public class RedeTv {
 
     private void procurarSsdp(AoAchar aoAchar) {
         DatagramSocket udp = null;
+        java.util.Set<String> vistos = new java.util.HashSet<>();
         try {
             udp = new DatagramSocket();
-            udp.setSoTimeout(700);
-            String busca = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n";
-            byte[] msg = busca.getBytes(StandardCharsets.US_ASCII);
-            udp.send(new DatagramPacket(msg, msg.length, InetAddress.getByName("239.255.255.250"), 1900));
-            long fim = System.currentTimeMillis() + 2500;
-            byte[] buf = new byte[2048];
-            while (buscando && System.currentTimeMillis() < fim) {
-                DatagramPacket pacote = new DatagramPacket(buf, buf.length);
-                try { udp.receive(pacote); } catch (Exception e) { continue; }
-                String texto = new String(pacote.getData(), 0, pacote.getLength(), StandardCharsets.ISO_8859_1);
-                String loc = cabeca(texto, "LOCATION");
-                if (loc == null || !loc.startsWith("http")) continue;
-                lerDispositivo(loc, aoAchar);
+            udp.setSoTimeout(500);
+            InetAddress grupo = InetAddress.getByName("239.255.255.250");
+            String[] alvos = {"urn:schemas-upnp-org:service:AVTransport:1", "urn:schemas-upnp-org:device:MediaRenderer:1"};
+            for (int volta = 0; volta < 2 && buscando; volta++) {
+                for (String st : alvos) {
+                    byte[] msg = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: " + st + "\r\n\r\n")
+                            .getBytes(StandardCharsets.US_ASCII);
+                    udp.send(new DatagramPacket(msg, msg.length, grupo, 1900));
+                }
+                long fim = System.currentTimeMillis() + 2500;
+                byte[] buf = new byte[2048];
+                while (buscando && System.currentTimeMillis() < fim) {
+                    DatagramPacket pacote = new DatagramPacket(buf, buf.length);
+                    try { udp.receive(pacote); } catch (Exception e) { continue; }
+                    String texto = new String(pacote.getData(), 0, pacote.getLength(), StandardCharsets.ISO_8859_1);
+                    String loc = cabeca(texto, "LOCATION");
+                    if (loc == null || !loc.startsWith("http") || !vistos.add(loc)) continue;
+                    final String local = loc;
+                    new Thread(() -> lerDispositivo(local, aoAchar), "click-dlna").start();
+                }
             }
         } catch (Exception ignorado) {
         } finally {
@@ -391,7 +344,7 @@ public class RedeTv {
     }
 
     private void somar(Aparelho ap, AoAchar aoAchar) {
-        if (ap.host == null || ap.nome == null) return;
+        if (!buscando || ap.host == null || ap.nome == null) return;
         String chave = ap.tipo + ":" + ap.host + ":" + ap.porta;
         List<Aparelho> copia;
         synchronized (achados) {

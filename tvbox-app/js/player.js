@@ -517,20 +517,29 @@ window.Player = (function () {
     arrastando = false;
   });
 
+  // Transmitir: vai só o vídeo para a TV (Chromecast, smart TV DLNA ou outro Click). A tela do celular não é espelhada.
+  let ultimoTransmitir = 0;
   function espelhar() {
+    const agora = Date.now();
+    if (agora - ultimoTransmitir < 800) return; // toque duplo não abre duas listas
+    ultimoTransmitir = agora;
     const it = lista[indice] || {};
     const url = (it.url || '').trim();
     const embed = !!(it.embed || itemEhEmbed(it));
+    const direto = linkValido(url) && !embed ? url : (video.currentSrc && /^https?:/i.test(video.currentSrc) ? video.currentSrc : '');
     if (window.AndroidApp && window.AndroidApp.transmitir) {
-      const r = window.AndroidApp.transmitir(linkValido(url) ? url : '', it.titulo || '', !!aoVivo, embed);
-      if (r === 'ok') { App.toast('Escolha a TV da mesma rede.'); return; }
+      try {
+        window.AndroidApp.transmitir(direto, it.titulo || '', !!aoVivo, embed);
+      } catch (e) {
+        App.toast('Não consegui abrir a lista de TVs.');
+      }
       return;
     }
-    if (linkValido(url) && !embed && video.remote && video.remote.prompt) {
+    if (direto && video.remote && video.remote.prompt) {
       video.remote.prompt().catch(() => mostrarMsg('Não achei uma TV nesta rede.'));
       return;
     }
-    mostrarMsg('No celular, o botão Transmitir acha as smart TVs da mesma rede.<br><small>Dá para abrir o app na TV ou mandar só o vídeo.</small>');
+    mostrarMsg('No app do celular, o botão Transmitir manda só o vídeo para a smart TV da mesma rede.');
   }
 
   // Abre o link atual num navegador. No APK é o navegador DENTRO do player (não sai do app);
