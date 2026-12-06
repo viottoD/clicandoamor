@@ -58,7 +58,18 @@ window.Player = (function () {
 
     if (ehHls && window.Hls && Hls.isSupported()) {
       let errosRede = 0, errosMidia = 0;
-      novo = new Hls({ maxBufferLength: 30, enableWorker: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2 });
+      novo = new Hls({
+        enableWorker: true,
+        capLevelToPlayerSize: true,
+        maxBufferLength: aoVivo ? 18 : 36,
+        maxMaxBufferLength: aoVivo ? 36 : 80,
+        backBufferLength: 10,
+        liveSyncDuration: 8,
+        startFragPrefetch: true,
+        manifestLoadingMaxRetry: 2,
+        levelLoadingMaxRetry: 3,
+        fragLoadingMaxRetry: 4
+      });
       novo.loadSource(url);
       novo.attachMedia(el);
       // play() antes do manifesto falha e o canal fica parado. Espera a lista carregar.
@@ -195,11 +206,7 @@ window.Player = (function () {
   function mostrarMsg(txt) { const m = $('player-msg'); m.innerHTML = txt; m.classList.toggle('oculto', !txt); }
   function carregando(sim) { $('player-carregando').classList.toggle('oculto', !sim); }
 
-  function mostrarInfo() {
-    $('player-info').classList.remove('escondido');
-    clearTimeout(timerInfo);
-    timerInfo = setTimeout(() => { if (!aoVivo && (modoYt || modoEmbed || !video.paused)) $('player-info').classList.add('escondido'); }, 4000);
-  }
+  function mostrarInfo() { mostrarToque(); }
 
   function fmt(s) {
     if (!isFinite(s)) return '';
@@ -376,11 +383,12 @@ window.Player = (function () {
     $('player').classList.remove('oculto');
     $('player').classList.toggle('aovivo', !!aoVivo);
     destravar(); $('player').classList.remove('mouse'); $('player-toque').classList.remove('visivel');
+    if (window.AndroidApp && window.AndroidApp.ehTv && window.AndroidApp.ehTv()) $('player').classList.add('tv');
     if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(true); // celular: deita a tela
     tocarAtual();
     atualizarMenuIdioma();
     $('menu-idioma').classList.add('oculto');
-    if (aoVivo || ehToque()) mostrarToque();
+    mostrarToque();
     manterTelaAcesa(true);
     clearInterval(timerSalvar);
     timerSalvar = setInterval(salvarProgresso, 5000);
@@ -396,6 +404,7 @@ window.Player = (function () {
     video.pause(); video.removeAttribute('src'); video.load();
     $('player').classList.add('oculto');
     $('player').classList.remove('aovivo');
+    $('player').classList.remove('tv');
     $('menu-idioma').classList.add('oculto');
     $('player-toque').classList.remove('visivel');
     destravar();
@@ -416,7 +425,7 @@ window.Player = (function () {
   function teclas(e, ehVoltar) {
     if (bloqueado) { mostrarTrava(); return true; } // tela bloqueada: ignora teclas e o Voltar
     if (ehVoltar) { fechar(); return true; }
-    mostrarInfo();
+    mostrarToque();
     if (modoEmbed) {
       // Só troca de canal; o resto (OK, setas, espaço) segue para o player embutido
       switch (e.key) {
@@ -472,11 +481,15 @@ window.Player = (function () {
   let timerToque = null;
   function mostrarToque() {
     $('player-toque').classList.add('visivel');
+    if (!$('player').classList.contains('tv') && !$('player').classList.contains('aovivo')) $('player-info').classList.remove('escondido');
     clearTimeout(timerToque);
-    const espera = aoVivo ? 5000 : 4000;
+    clearTimeout(timerInfo);
     timerToque = setTimeout(() => {
-      if (aoVivo || !video.paused) $('player-toque').classList.remove('visivel');
-    }, espera);
+      $('player-toque').classList.remove('visivel');
+      $('player-info').classList.add('escondido');
+      const menu = $('menu-idioma');
+      if (menu) menu.classList.add('oculto');
+    }, 5000);
   }
   function ajustarToque() {
     const varios = lista.length > 1;
@@ -633,13 +646,9 @@ window.Player = (function () {
     if (idioma) { e.stopPropagation(); escolherIdioma(idioma.getAttribute('data-idioma')); return; }
     const b = e.target.closest('.pt-btn');
     if (b && acoesToque[b.id]) { e.stopPropagation(); acoesToque[b.id](); if (!bloqueado) mostrarToque(); return; }
-    if (e.target.closest('#pt-barra')) return;
-    // clique/toque na tela: no canal, mostra de novo (some sozinho em 5s)
-    if (aoVivo) { mostrarToque(); return; }
-    // clique/toque na tela: só mostra/esconde os controles (não pausa)
+    if (e.target.closest('#pt-barra')) { mostrarToque(); return; }
     if (!ehToque()) $('player').classList.add('mouse');
-    if ($('player-toque').classList.contains('visivel')) $('player-toque').classList.remove('visivel');
-    else mostrarToque();
+    mostrarToque();
   });
 
   // ---------- Pré-visualização (tela Ao Vivo) ----------

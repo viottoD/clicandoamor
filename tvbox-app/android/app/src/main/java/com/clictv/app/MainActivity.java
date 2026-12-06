@@ -92,6 +92,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout painelIdioma;
     private LinearLayout barraCanal;
     private TextView tituloCanal;
+    private Button botaoCanalProx;
     private boolean canalAoVivo;
     private long prontoDesde;
     private boolean ehTv;
@@ -151,6 +152,9 @@ public class MainActivity extends AppCompatActivity {
         s.setUserAgentString(s.getUserAgentString() + " ClicTV/1.0");
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setRenderPriority(WebSettings.RenderPriority.HIGH);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
         // Players embed com anúncio: muitos só liberam o vídeo depois de abrir um pop-up.
         // Deixa o pop-up "abrir" (é descartado em onCreateWindow), assim o player destrava.
         s.setJavaScriptCanOpenWindowsAutomatically(true);
@@ -248,6 +252,9 @@ public class MainActivity extends AppCompatActivity {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
             // mesmo "nome" do Chrome do celular (sem a marca "wv" de app), para o site não recusar
             s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace(" wv)", ")"));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                embed.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            }
             CookieManager.getInstance().setAcceptThirdPartyCookies(embed, true);
             // Anúncio de vídeo: tela preta, sem som e só o botão Pular (ver js/anuncios.js)
             embed.addJavascriptInterface(new PonteAnuncio(), "ClicTVAds");
@@ -313,7 +320,7 @@ public class MainActivity extends AppCompatActivity {
             embed.setFocusable(true);
             embed.setFocusableInTouchMode(true);
             embed.setOnTouchListener((v, ev) -> {
-                if (canalAoVivo && ev.getAction() == MotionEvent.ACTION_DOWN) acordarBarraCanal();
+                if (ev.getAction() == MotionEvent.ACTION_DOWN) acordarControles();
                 return false;
             });
             raiz.addView(embed, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -337,7 +344,8 @@ public class MainActivity extends AppCompatActivity {
         embed.requestFocus();
         mostrarBotaoIdioma(true);
         mostrarBotaoTransmitir(true);
-        mostrarBarraCanal(canalAoVivo);
+        if (canalAoVivo) mostrarBarraCanal(true);
+        acordarControles();
         if (telaCarregando != null && telaCarregando.getVisibility() == View.VISIBLE) telaCarregando.bringToFront();
     }
 
@@ -352,6 +360,7 @@ public class MainActivity extends AppCompatActivity {
         embed.loadUrl("about:blank"); // para o som/vídeo
         embed.setVisibility(View.GONE);
         canalAoVivo = false;
+        raiz.removeCallbacks(esconderControles);
         mostrarBarraCanal(false);
         mostrarBotaoTransmitir(false);
         mostrarBotaoIdioma(false);
@@ -418,7 +427,7 @@ public class MainActivity extends AppCompatActivity {
             while (it.hasNext()) if (agora - it.next() > 3000) it.remove();
             pularPronto.retainAll(anuncios.keySet());
             atualizarSom();
-            if (embedAberto()) embed.postDelayed(this, 500);
+            if (embedAberto()) embed.postDelayed(this, anuncios.isEmpty() ? 2000 : 500);
         }
     };
 
@@ -496,22 +505,67 @@ public class MainActivity extends AppCompatActivity {
                 mostrarBotaoIdioma(true);
                 mostrarBotaoTransmitir(true);
                 if (canalAoVivo) mostrarBarraCanal(true);
-                embed.requestFocus();
+                acordarControles();
             }
         }
     }
 
-    private final Runnable esconderBarraCanal = () -> {
+    private boolean controlesVisiveis;
+    private final Runnable esconderControles = () -> {
+        controlesVisiveis = false;
         if (barraCanal != null) barraCanal.setVisibility(View.GONE);
+        if (botaoTransmitir != null) botaoTransmitir.setVisibility(View.GONE);
+        if (botaoIdioma != null) botaoIdioma.setVisibility(View.GONE);
+        fecharPainelIdioma();
+        if (embedAberto()) embed.requestFocus();
     };
 
-    /** Barra do canal por cima do WebView. Some em 5s e volta no toque na tela. */
+    /** Mostra Transmitir, Idioma e a barra do canal. Some tudo em 5s sem toque. */
+    private void acordarControles() {
+        if (!embedAberto()) return;
+        boolean estavam = controlesVisiveis;
+        controlesVisiveis = true;
+        if (botaoTransmitir != null) {
+            botaoTransmitir.setVisibility(View.VISIBLE);
+            botaoTransmitir.bringToFront();
+        }
+        if (botaoIdioma != null) {
+            botaoIdioma.setVisibility(View.VISIBLE);
+            botaoIdioma.bringToFront();
+        }
+        if (canalAoVivo && barraCanal != null) {
+            barraCanal.setVisibility(View.VISIBLE);
+            barraCanal.bringToFront();
+        }
+        if (telaCarregando != null && telaCarregando.getVisibility() == View.VISIBLE) telaCarregando.bringToFront();
+        if (painelIdioma != null) painelIdioma.bringToFront();
+        ligarFocoTv();
+        if (ehTv && !estavam && botaoTransmitir != null && botaoTransmitir.getVisibility() == View.VISIBLE) {
+            botaoTransmitir.requestFocus();
+        }
+        raiz.removeCallbacks(esconderControles);
+        raiz.postDelayed(esconderControles, 5000);
+    }
+
+    private void ligarFocoTv() {
+        if (!ehTv || botaoTransmitir == null) return;
+        if (botaoTransmitir.getId() == View.NO_ID) botaoTransmitir.setId(View.generateViewId());
+        if (botaoIdioma != null) {
+            if (botaoIdioma.getId() == View.NO_ID) botaoIdioma.setId(View.generateViewId());
+            botaoTransmitir.setNextFocusRightId(botaoIdioma.getId());
+            botaoIdioma.setNextFocusLeftId(botaoTransmitir.getId());
+        }
+        if (canalAoVivo && botaoCanalProx != null) {
+            botaoTransmitir.setNextFocusDownId(botaoCanalProx.getId());
+            if (botaoIdioma != null) botaoIdioma.setNextFocusDownId(botaoCanalProx.getId());
+            botaoCanalProx.setNextFocusUpId(botaoTransmitir.getId());
+        }
+    }
+
+    /** Barra do canal por cima do WebView. */
     private void mostrarBarraCanal(boolean sim) {
         if (!sim) {
-            if (barraCanal != null) {
-                barraCanal.removeCallbacks(esconderBarraCanal);
-                barraCanal.setVisibility(View.GONE);
-            }
+            if (barraCanal != null) barraCanal.setVisibility(View.GONE);
             return;
         }
         if (barraCanal == null) {
@@ -532,35 +586,28 @@ public class MainActivity extends AppCompatActivity {
             tp.rightMargin = (int) (8 * dp);
             barraCanal.addView(botaoCanal("Voltar", () -> {
                 if (web != null) web.evaluateJavascript("window.Player&&Player.fechar&&Player.fechar()", null);
-            }, false));
+            }));
             barraCanal.addView(tituloCanal, tp);
-            barraCanal.addView(botaoCanal("Anterior", () -> trocarCanalEmbed(-1), true));
-            barraCanal.addView(botaoCanal("Próximo", () -> trocarCanalEmbed(1), true));
+            barraCanal.addView(botaoCanal("Anterior", () -> trocarCanalEmbed(-1)));
+            botaoCanalProx = botaoCanal("Próximo", () -> trocarCanalEmbed(1));
+            barraCanal.addView(botaoCanalProx);
             raiz.addView(barraCanal, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         }
         atualizarTituloCanal();
-        acordarBarraCanal();
     }
 
-    private void acordarBarraCanal() {
-        if (!canalAoVivo || barraCanal == null) return;
-        barraCanal.setVisibility(View.VISIBLE);
-        barraCanal.bringToFront();
-        if (telaCarregando != null && telaCarregando.getVisibility() == View.VISIBLE) telaCarregando.bringToFront();
-        barraCanal.removeCallbacks(esconderBarraCanal);
-        barraCanal.postDelayed(esconderBarraCanal, 5000);
-    }
-
-    private Button botaoCanal(String texto, Runnable acao, boolean continua) {
+    private Button botaoCanal(String texto, Runnable acao) {
         Button b = new Button(this);
         b.setAllCaps(false);
         b.setText(texto);
         b.setTextColor(Color.WHITE);
+        b.setId(View.generateViewId());
+        b.setFocusable(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#7C5CFF")));
         }
         b.setOnClickListener(v -> {
-            if (continua) acordarBarraCanal();
+            acordarControles();
             acao.run();
         });
         return b;
@@ -606,8 +653,8 @@ public class MainActivity extends AppCompatActivity {
             lp.topMargin = (int) (14 * dp);
             raiz.addView(botaoTransmitir, lp);
             botaoTransmitir.setOnClickListener(v -> {
+                acordarControles();
                 if (web != null) web.evaluateJavascript("window.Player&&Player.espelhar&&Player.espelhar()", null);
-                if (canalAoVivo) acordarBarraCanal();
             });
         }
         botaoTransmitir.setVisibility(View.VISIBLE);
@@ -639,7 +686,10 @@ public class MainActivity extends AppCompatActivity {
             lp.topMargin = (int) (14 * dp);
             lp.rightMargin = (int) (14 * dp);
             raiz.addView(botaoIdioma, lp);
-            botaoIdioma.setOnClickListener(v -> pedirIdiomas());
+            botaoIdioma.setOnClickListener(v -> {
+                acordarControles();
+                pedirIdiomas();
+            });
         }
         botaoIdioma.setVisibility(View.VISIBLE);
         botaoIdioma.bringToFront();
@@ -1416,11 +1466,22 @@ public class MainActivity extends AppCompatActivity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         int tecla = event.getKeyCode();
         if (embedAberto() && (tecla == KeyEvent.KEYCODE_CHANNEL_UP || tecla == KeyEvent.KEYCODE_CHANNEL_DOWN)) {
-            // Canal +/- troca de canal mesmo com a tela do embed aberta
             if (event.getAction() == KeyEvent.ACTION_UP) {
                 web.evaluateJavascript("window.Player&&Player.trocarCanal(" + (tecla == KeyEvent.KEYCODE_CHANNEL_UP ? -1 : 1) + ")", null);
+                acordarControles();
             }
             return true;
+        }
+        if (embedAberto() && event.getAction() == KeyEvent.ACTION_DOWN && tecla != KeyEvent.KEYCODE_BACK) {
+            boolean revela = tecla == KeyEvent.KEYCODE_DPAD_CENTER || tecla == KeyEvent.KEYCODE_ENTER
+                    || tecla == KeyEvent.KEYCODE_DPAD_UP || tecla == KeyEvent.KEYCODE_DPAD_DOWN
+                    || tecla == KeyEvent.KEYCODE_DPAD_LEFT || tecla == KeyEvent.KEYCODE_DPAD_RIGHT
+                    || tecla == KeyEvent.KEYCODE_MENU;
+            if (!controlesVisiveis && revela) {
+                acordarControles();
+                return true;
+            }
+            if (controlesVisiveis) acordarControles();
         }
         if (tecla == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP) {
