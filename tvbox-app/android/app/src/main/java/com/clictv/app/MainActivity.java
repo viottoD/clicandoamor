@@ -88,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
     private View telaCarregando;         // arte "Carregando a tela" por cima do anúncio
     private Button botaoPular;
     private Button botaoIdioma;
+    private Button botaoTransmitir;
     private FrameLayout painelIdioma;
     private LinearLayout barraCanal;
     private TextView tituloCanal;
@@ -335,6 +336,7 @@ public class MainActivity extends AppCompatActivity {
         embed.loadUrl(url);
         embed.requestFocus();
         mostrarBotaoIdioma(true);
+        mostrarBotaoTransmitir(true);
         mostrarBarraCanal(canalAoVivo);
         if (telaCarregando != null && telaCarregando.getVisibility() == View.VISIBLE) telaCarregando.bringToFront();
     }
@@ -351,6 +353,7 @@ public class MainActivity extends AppCompatActivity {
         embed.setVisibility(View.GONE);
         canalAoVivo = false;
         mostrarBarraCanal(false);
+        mostrarBotaoTransmitir(false);
         mostrarBotaoIdioma(false);
         web.requestFocus();
     }
@@ -491,6 +494,7 @@ public class MainActivity extends AppCompatActivity {
             prontoDesde = 0;
             if (embedAberto()) {
                 mostrarBotaoIdioma(true);
+                mostrarBotaoTransmitir(true);
                 if (canalAoVivo) mostrarBarraCanal(true);
                 embed.requestFocus();
             }
@@ -576,6 +580,38 @@ public class MainActivity extends AppCompatActivity {
             }
             tituloCanal.setText(cru.isEmpty() ? "Ao vivo" : cru);
         }));
+    }
+
+    /** Transmitir fica no topo. A barra de baixo é só do canal. */
+    private void mostrarBotaoTransmitir(boolean sim) {
+        if (!sim) {
+            if (botaoTransmitir != null) botaoTransmitir.setVisibility(View.GONE);
+            return;
+        }
+        if (botaoTransmitir == null) {
+            float dp = getResources().getDisplayMetrics().density;
+            botaoTransmitir = new Button(this);
+            botaoTransmitir.setText("Transmitir");
+            botaoTransmitir.setAllCaps(false);
+            botaoTransmitir.setTextColor(Color.WHITE);
+            botaoTransmitir.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+            botaoTransmitir.setPadding((int) (16 * dp), (int) (8 * dp), (int) (16 * dp), (int) (8 * dp));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                botaoTransmitir.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E615192C")));
+                botaoTransmitir.setElevation(24f * dp);
+            }
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            lp.topMargin = (int) (14 * dp);
+            raiz.addView(botaoTransmitir, lp);
+            botaoTransmitir.setOnClickListener(v -> {
+                if (web != null) web.evaluateJavascript("window.Player&&Player.espelhar&&Player.espelhar()", null);
+                if (canalAoVivo) acordarBarraCanal();
+            });
+        }
+        botaoTransmitir.setVisibility(View.VISIBLE);
+        botaoTransmitir.bringToFront();
     }
 
     /** Por cima do player da página: o WebView do embed cobre o botão Idioma do site. */
