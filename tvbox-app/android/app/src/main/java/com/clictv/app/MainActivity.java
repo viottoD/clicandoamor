@@ -23,6 +23,7 @@ import android.media.AudioManager;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import android.provider.Settings;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
