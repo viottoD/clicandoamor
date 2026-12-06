@@ -236,6 +236,17 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #menu-idioma .chip, .pi-idiomas .chip { background: rgba(255,255,255,.08); }
 #player.modo-embed #pi-idiomas, #player.modo-yt #pi-idiomas { display: none; }
 #player.modo-embed #pt-idioma, #player.modo-yt #pt-idioma { display: inline-flex; }
+#player.aovivo #player-toque { display: flex; opacity: 1; z-index: 8; pointer-events: none; background: none; }
+#player.aovivo #player-info { display: none; }
+#player.aovivo #player-toque .pt-topo,
+#player.aovivo #player-toque .pt-meio,
+#player.aovivo #player-toque .pt-base { pointer-events: auto; }
+#player.aovivo.modo-embed #player-toque .pt-meio,
+#player.aovivo.modo-embed #player-toque .pt-base { display: flex; }
+#player.aovivo.modo-embed #pt-play,
+#player.aovivo.modo-embed #pt-menos,
+#player.aovivo.modo-embed #pt-mais { display: none; }
+#player.aovivo #player-toque .pt-meio { position: absolute; left: 0; right: 0; bottom: 78px; z-index: 2; }
 #menu-idioma { z-index: 8; }
 .pi-barra { height: 5px; background: rgba(255,255,255,.18); border-radius: 5px; overflow: hidden; }
 #pi-progresso, #atu-progresso { height: 100%; width: 0; background: var(--gradiente); transition: width .5s; }

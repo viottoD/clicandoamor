@@ -88,6 +88,9 @@ public class MainActivity extends AppCompatActivity {
     private Button botaoPular;
     private Button botaoIdioma;
     private FrameLayout painelIdioma;
+    private LinearLayout barraCanal;
+    private TextView tituloCanal;
+    private boolean canalAoVivo;
     private long prontoDesde;
     private boolean ehTv;
     private ValueCallback<Uri[]> arquivoEscolhido;
@@ -327,6 +330,7 @@ public class MainActivity extends AppCompatActivity {
         embed.loadUrl(url);
         embed.requestFocus();
         mostrarBotaoIdioma(true);
+        mostrarBarraCanal(canalAoVivo);
         if (telaCarregando != null && telaCarregando.getVisibility() == View.VISIBLE) telaCarregando.bringToFront();
     }
 
@@ -340,6 +344,8 @@ public class MainActivity extends AppCompatActivity {
         atualizarSom();
         embed.loadUrl("about:blank"); // para o som/vídeo
         embed.setVisibility(View.GONE);
+        canalAoVivo = false;
+        mostrarBarraCanal(false);
         mostrarBotaoIdioma(false);
         web.requestFocus();
     }
@@ -480,9 +486,73 @@ public class MainActivity extends AppCompatActivity {
             prontoDesde = 0;
             if (embedAberto()) {
                 mostrarBotaoIdioma(true);
+                if (canalAoVivo) mostrarBarraCanal(true);
                 embed.requestFocus();
             }
         }
+    }
+
+    /** Barra do canal por cima do WebView. O player da página cobre os botões do site. */
+    private void mostrarBarraCanal(boolean sim) {
+        if (!sim) {
+            if (barraCanal != null) barraCanal.setVisibility(View.GONE);
+            return;
+        }
+        if (barraCanal == null) {
+            float dp = getResources().getDisplayMetrics().density;
+            barraCanal = new LinearLayout(this);
+            barraCanal.setOrientation(LinearLayout.HORIZONTAL);
+            barraCanal.setGravity(Gravity.CENTER_VERTICAL);
+            int p = (int) (8 * dp);
+            barraCanal.setPadding(p, p, p, p);
+            barraCanal.setBackgroundColor(Color.parseColor("#D1090C16"));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) barraCanal.setElevation(28f * dp);
+            tituloCanal = new TextView(this);
+            tituloCanal.setTextColor(Color.WHITE);
+            tituloCanal.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+            tituloCanal.setMaxLines(2);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tp.leftMargin = (int) (8 * dp);
+            tp.rightMargin = (int) (8 * dp);
+            barraCanal.addView(botaoCanal("Voltar", () -> {
+                if (web != null) web.evaluateJavascript("window.Player&&Player.fechar&&Player.fechar()", null);
+            }));
+            barraCanal.addView(tituloCanal, tp);
+            barraCanal.addView(botaoCanal("Anterior", () -> trocarCanalEmbed(-1)));
+            barraCanal.addView(botaoCanal("Próximo", () -> trocarCanalEmbed(1)));
+            raiz.addView(barraCanal, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        }
+        barraCanal.setVisibility(View.VISIBLE);
+        barraCanal.bringToFront();
+        atualizarTituloCanal();
+    }
+
+    private Button botaoCanal(String texto, Runnable acao) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setText(texto);
+        b.setTextColor(Color.WHITE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#7C5CFF")));
+        }
+        b.setOnClickListener(v -> acao.run());
+        return b;
+    }
+
+    private void trocarCanalEmbed(int delta) {
+        if (web != null) web.evaluateJavascript("window.Player&&Player.trocarCanal&&Player.trocarCanal(" + delta + ")", null);
+    }
+
+    private void atualizarTituloCanal() {
+        if (web == null || tituloCanal == null) return;
+        web.evaluateJavascript("(function(){var t=document.getElementById('pt-titulo');var s=document.getElementById('pt-sub');return (t?t.textContent:'')+(s&&s.textContent?'\\n'+s.textContent:'');})()", valor -> runOnUiThread(() -> {
+            if (tituloCanal == null) return;
+            String cru = valor == null ? "" : valor.trim();
+            if (cru.length() >= 2 && cru.charAt(0) == '"') {
+                try { cru = new org.json.JSONArray("[" + cru + "]").getString(0); } catch (Exception e) { cru = ""; }
+            }
+            tituloCanal.setText(cru.isEmpty() ? "Ao vivo" : cru);
+        }));
     }
 
     /** Por cima do player da página: o WebView do embed cobre o botão Idioma do site. */
@@ -1235,7 +1305,15 @@ public class MainActivity extends AppCompatActivity {
         /** Toca uma página de player embed numa tela de navegador dentro do app. */
         @JavascriptInterface
         public void abrirEmbed(final String url) {
-            runOnUiThread(() -> mostrarEmbed(url));
+            abrirEmbed(url, false);
+        }
+
+        @JavascriptInterface
+        public void abrirEmbed(final String url, final boolean aoVivo) {
+            runOnUiThread(() -> {
+                canalAoVivo = aoVivo;
+                mostrarEmbed(url);
+            });
         }
 
         /** Fecha a tela do player embed. */

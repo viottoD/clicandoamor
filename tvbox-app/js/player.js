@@ -198,7 +198,7 @@ window.Player = (function () {
   function mostrarInfo() {
     $('player-info').classList.remove('escondido');
     clearTimeout(timerInfo);
-    timerInfo = setTimeout(() => { if (modoYt || modoEmbed || !video.paused) $('player-info').classList.add('escondido'); }, 4000);
+    timerInfo = setTimeout(() => { if (!aoVivo && (modoYt || modoEmbed || !video.paused)) $('player-info').classList.add('escondido'); }, 4000);
   }
 
   function fmt(s) {
@@ -295,7 +295,7 @@ window.Player = (function () {
     box.classList.remove('oculto');
     box.innerHTML = '';
     mostrarMsg('');
-    if (embedNativo()) { carregando(false); window.AndroidApp.abrirEmbed(item.url.trim()); return; }
+    if (embedNativo()) { carregando(false); window.AndroidApp.abrirEmbed(item.url.trim(), !!aoVivo); return; }
     carregando(true);
     const frame = document.createElement('iframe');
     frame.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
@@ -374,12 +374,13 @@ window.Player = (function () {
     lista = opts.lista; indice = opts.indice || 0;
     lista.forEach(voltarAoPrimeiroLink); aoVivo = !!opts.aoVivo; aoFechar = opts.aoFechar || null;
     $('player').classList.remove('oculto');
+    $('player').classList.toggle('aovivo', !!aoVivo);
     destravar(); $('player').classList.remove('mouse'); $('player-toque').classList.remove('visivel');
     if (window.AndroidApp && window.AndroidApp.paisagem) window.AndroidApp.paisagem(true); // celular: deita a tela
     tocarAtual();
     atualizarMenuIdioma();
     $('menu-idioma').classList.add('oculto');
-    if (ehToque()) mostrarToque();
+    if (aoVivo || ehToque()) mostrarToque();
     manterTelaAcesa(true);
     clearInterval(timerSalvar);
     timerSalvar = setInterval(salvarProgresso, 5000);
@@ -394,6 +395,7 @@ window.Player = (function () {
     sairDoEmbed();
     video.pause(); video.removeAttribute('src'); video.load();
     $('player').classList.add('oculto');
+    $('player').classList.remove('aovivo');
     $('menu-idioma').classList.add('oculto');
     $('player-toque').classList.remove('visivel');
     destravar();
@@ -471,6 +473,7 @@ window.Player = (function () {
   function mostrarToque() {
     $('player-toque').classList.add('visivel');
     clearTimeout(timerToque);
+    if (aoVivo) return;
     timerToque = setTimeout(() => { if (!video.paused) $('player-toque').classList.remove('visivel'); }, 4000);
   }
   function ajustarToque() {
