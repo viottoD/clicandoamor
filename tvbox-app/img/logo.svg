@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Click">
+  <defs>
+    <linearGradient id="clickg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C5CFF"/>
+      <stop offset="1" stop-color="#FF4F9A"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#clickg)"/>
+  <path d="M26 20.5c0-2.2 2.4-3.6 4.3-2.4l14.2 8.6c1.8 1.1 1.8 3.8 0 4.9L30.3 40.2c-1.9 1.2-4.3-.2-4.3-2.4z" fill="#fff"/>
+</svg>

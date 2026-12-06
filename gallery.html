@@ -2,96 +2,76 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="style.css">
-    <script src="https://unpkg.com/boxicons@2.1.2/dist/boxicons.js"></script>
-    <script src="https://kit.fontawesome.com/yourcode.js" crossorigin="anonymous"></script>
+    <title>Galeria — Clicando Amor Fotografia</title>
+    <meta name="description" content="Galeria de fotos da Clicando Amor Fotografia.">
+    <meta name="theme-color" content="#fbf6f1">
+    <link rel="icon" href="img/favicon.png" type="image/png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href='https://unpkg.com/boxicons@2.1.2/css/boxicons.min.css' rel='stylesheet'>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    
-    
-
-    <title>Clicando Amor</title>
-    
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-                                            <!--Header-->
-    <header>
-        <nav class="navigation">
-            
-            <a href="index.html" class="logo">Clicando <span>Amor</span></a>
-           
-                <ul class="nav-menu">
-                    <li class="nav-item"><a href="index.html">Inicio</a></li>
-                    <li class="nav-item"><a href="#">Sobre</a></li>
-                    <li class="nav-item"><a href="#">Galeria</a></li>
-                    <li class="nav-item"><a href="#">Contatos</a></li>
-                    <i class='bx bx-search'></i>
-                </ul>
-                <div class="menu">
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-    
-                </div>
+    <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+    <header class="cabecalho">
+        <nav class="container navegacao" aria-label="Principal">
+            <a href="index.html" class="logo" aria-label="Clicando Amor — início">
+                <img src="img/logo-wordmark.png" alt="Clicando Amor" width="220" height="214">
+            </a>
+            <ul class="nav-menu" id="nav-menu">
+                <li><a href="index.html">Início</a></li>
+                <li><a href="index.html#sobre">Sobre</a></li>
+                <li><a href="gallery.html" aria-current="page">Galeria</a></li>
+                <li><a href="index.html#contato" class="nav-cta">Contato</a></li>
+            </ul>
+            <button class="menu" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav-menu">
+                <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+            </button>
         </nav>
     </header>
-                                            <!--Header-->
-    <main>
-    
-        <section class="container-album">
-           
-            <ul class="album-img">
-                <li><a href="#img1"><img src="img/pg3.jpg" alt="" class="min"></a></li>
-                <li><a href="#img2"><img src="img/pg3.jpg" alt="" class="min"></a></li>
-                <li><a href="#img3"><img src="img/pg3.jpg" alt="" class="min"></a></li>
-                <li><a href="#img4"><img src="img/pg3.jpg" alt="" class="min"></a></li>
-            </ul>
-            
-            <div class="lbox" id="img1">
-                <div class="box-img">
-                    <a href="#img4" class="btn" id="prev">&#171;</a>
-                    <a href="#" class="btn" id="close">X</a>
-                    <img src="img/pg3.jpg" alt="">
-                    <a href="#img2" class="btn" id="next">&#187;</a>
-                </div>
-            </div>
-            <div class="lbox" id="img2">
-                <div class="box-img">
-                    <a href="#img1" class="btn" id="prev">&#171;</a>
-                    <a href="#" class="btn" id="close">X</a>
-                    <img src="img/pg3.jpg" alt="">
-                    <a href="#img3" class="btn" id="next">&#187;</a>
-                </div>
-            </div>
-            <div class="lbox" id="img3">
-                <div class="box-img">
-                    <a href="#img2" class="btn" id="prev">&#171;</a>
-                    <a href="#" class="btn" id="close">X</a>
-                    <img src="img/pg2.jpg" alt="">
-                    <a href="#img4" class="btn" id="next">&#187;</a>
-                </div>
-            </div>
-            <div class="lbox" id="img4">
-                <div class="box-img">
-                    <a href="#img3" class="btn" id="prev">&#171;</a>
-                    <a href="#" class="btn" id="close">X</a>
-                    <img src="img/pg3.jpg" alt="">
-                    <a href="#img1" class="btn" id="next">&#187;</a>
-                </div>
-            </div>
 
-        </section>       
-    
+    <main id="conteudo">
+        <section class="galeria-cabecalho">
+            <div class="container">
+                <span class="selo">Portfólio</span>
+                <h1>Galeria de <em>momentos</em></h1>
+                <p class="texto-suave">Toque numa foto para ver em tela cheia. Use as setas do teclado para navegar.</p>
+            </div>
+        </section>
+
+        <section class="container" style="padding-bottom:96px">
+            <!-- Para adicionar uma foto: copie um <a class="foto">, troque as imagens e o data-grande (versão grande). -->
+            <div class="galeria" id="galeria">
+                <a class="foto" id="foto-1" href="img/otimizadas/pg1-1600.jpg" data-grande="img/otimizadas/pg1-1600.webp">
+                    <picture><source type="image/webp" srcset="img/otimizadas/pg1-800.webp"><img src="img/otimizadas/pg1-800.jpg" alt="Composição de cápsulas rosa sobre fundo azul" width="800" height="533" decoding="async"></picture>
+                </a>
+                <a class="foto" id="foto-2" href="img/otimizadas/pg2-1600.jpg" data-grande="img/otimizadas/pg2-1600.webp">
+                    <picture><source type="image/webp" srcset="img/otimizadas/pg2-800.webp"><img src="img/otimizadas/pg2-800.jpg" alt="Mãos preparando ervas frescas numa cozinha iluminada" width="800" height="533" decoding="async"></picture>
+                </a>
+                <a class="foto" id="foto-3" href="img/otimizadas/pg3-1600.jpg" data-grande="img/otimizadas/pg3-1600.webp">
+                    <picture><source type="image/webp" srcset="img/otimizadas/pg3-800.webp"><img src="img/otimizadas/pg3-800.jpg" alt="Entrega de uma encomenda na porta de casa" width="800" height="533" loading="lazy" decoding="async"></picture>
+                </a>
+            </div>
+        </section>
     </main>
 
-    <footer class="rodape">Clicando Amor Fotografia 2022 ₢ </footer>
+    <dialog class="lightbox" id="lightbox" aria-label="Foto em tela cheia">
+        <img id="lb-img" alt="">
+        <button class="lb-btn lb-fechar" type="button" data-lb="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <button class="lb-btn lb-ant" type="button" data-lb="ant" aria-label="Foto anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button class="lb-btn lb-prox" type="button" data-lb="prox" aria-label="Próxima foto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+        <span class="lb-contador" id="lb-contador"></span>
+    </dialog>
 
+    <footer class="rodape">
+        <div class="container">
+            <a href="index.html" class="logo" aria-label="Clicando Amor"><img src="img/logo-wordmark.png" alt="Clicando Amor" width="160" height="156"></a>
+            <span>© <span data-ano>2026</span> Clicando Amor Fotografia</span>
+        </div>
+    </footer>
 
-    <script src="script.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous"></script>
+    <script src="script.js" defer></script>
 </body>
 </html>
