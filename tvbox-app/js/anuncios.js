@@ -40,7 +40,8 @@
     return [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && v.readyState > 2 && visivel(v));
   }
 
-  function botoesPular() {
+  function botoesPular(largo) {
+    if (largo === undefined) largo = true;
     const achados = new Set();
     PULAR.forEach((sel, i) => {
       const generico = i >= PULAR.length - 2; // [class*=skip] / [id*=skip]: só vale se o texto parecer de anúncio
@@ -52,7 +53,8 @@
         });
       } catch (e) { /* seletor não suportado */ }
     });
-    document.querySelectorAll('button, [role="button"], a, div, span').forEach((el) => {
+    // div/span de uma página de player são milhares. Só varre isso de vez em quando.
+    if (largo) document.querySelectorAll('button, [role="button"], a').forEach((el) => {
       if (el.children.length > 3) return;
       const t = (el.textContent || '').trim();
       if (t.length < 40 && TEXTO_PULAR.test(t)) achados.add(el);
@@ -355,15 +357,23 @@
   let ultimoFluxo = '', ultimoAvisoFluxo = 0;
   function acharFluxo() {
     let url = '';
-    document.querySelectorAll('video').forEach((v) => {
-      const s = v.currentSrc || '';
-      if (/^https?:/i.test(s)) url = s;
-    });
-    if (!url && document.documentElement) {
-      const m = (document.documentElement.innerHTML || '').match(/https?:[^"'\\\s>]+\.m3u8[^"'\\\s>]*/i);
-      if (m) url = m[0].replace(/\\\//g, '/');
+    const videos = document.querySelectorAll('video');
+    for (let i = 0; i < videos.length; i++) {
+      const s = videos[i].currentSrc || '';
+      if (!/^https?:/i.test(s)) continue;
+      if (/\.(m3u8|mp4)(\?|$)/i.test(s)) return s;
+      url = s;
     }
-    return url;
+    if (url) return url;
+    // Sem copiar o HTML inteiro (isso travava o vídeo a cada verificação).
+    if (window.performance && performance.getEntriesByType) {
+      const ents = performance.getEntriesByType('resource');
+      for (let i = ents.length - 1; i >= 0 && i > ents.length - 30; i--) {
+        const n = ents[i].name || '';
+        if (/\.m3u8(\?|$)/i.test(n)) return n;
+      }
+    }
+    return '';
   }
   function avisarFluxo() {
     if (!ponte || !ponte.fluxo || EH_FRAME_ANUNCIO) return;
@@ -374,6 +384,7 @@
     try { ponte.fluxo(url); } catch (e) {}
   }
   let emAnuncio = false, ultimoSinal = 0, botaoFocado = null, ultimoClique = 0, pedidoVisto = 0;
+  let tickVerificar = 0, textoAnuncioAte = 0, anuncioAvisado = null, avisoAnuncioEm = 0;
   function verificar() {
     if (!document.body) return;
     try { lerPedidoPular(); } catch (e) {}
@@ -404,9 +415,12 @@
       }
       return;
     }
-    const botoes = botoesPular();
+    tickVerificar++;
+    const largo = tickVerificar % 3 === 0;
+    const botoes = botoesPular(largo);
     const forte = temMarca() || botoes.length > 0 || (EH_FRAME_ANUNCIO && videoTocando());
-    const anuncio = forte || temTextoAnuncio();
+    if (largo && temTextoAnuncio()) textoAnuncioAte = Date.now() + 2500;
+    const anuncio = forte || Date.now() < textoAnuncioAte;
     if (estilo) estilo.disabled = false;
     try { fecharPopups(); } catch (e) { /* página diferente do esperado */ }
 
@@ -432,7 +446,12 @@
       semSom(true);
     }
     if (!agora) relatarFaixas();
-    if (ponte && ponte.anuncio) { try { ponte.anuncio(id, agora, false); } catch (e) {} }
+    // A ponte acorda o Android. Sem anúncio, uma vez basta; com anúncio, a cada 2s (o app esquece em 3s).
+    if (ponte && ponte.anuncio && (agora !== anuncioAvisado || (agora && Date.now() - avisoAnuncioEm > 2000))) {
+      anuncioAvisado = agora;
+      avisoAnuncioEm = Date.now();
+      try { ponte.anuncio(id, agora, false); } catch (e) {}
+    }
 
     if (!agora) {
       if ([...document.querySelectorAll('video')].some(ehConteudo)) {

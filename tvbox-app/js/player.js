@@ -39,38 +39,49 @@ window.Player = (function () {
     if (ehHttp && paginaHttps && !noApp) url = url.replace(/^http:/i, 'https:');
     const motivoRede = ehHttp && paginaHttps && !noApp ? 'http' : 'rede';
     const ehHls = /\.m3u8(\?|$)/i.test(url) || /m3u8|\/hls\//i.test(url);
+    let acabou = false;
+    let timer = 0;
+    const falharUma = (motivo) => {
+      if (acabou) return;
+      acabou = true;
+      clearTimeout(timer);
+      falhar(el, motivo);
+    };
+    const tocar = () => { if (!acabou) el.play().catch(() => {}); };
 
     const nativo = () => {
       if (novo) { novo.destroy(); novo = null; }
       el.src = url;
-      el.play().catch(() => {});
-      el.addEventListener('error', () => falhar(el, motivoRede), { once: true });
+      tocar();
+      el.addEventListener('error', () => falharUma(motivoRede), { once: true });
     };
 
     if (ehHls && window.Hls && Hls.isSupported()) {
-      let errosRede = 0;
+      let errosRede = 0, errosMidia = 0;
       novo = new Hls({ maxBufferLength: 30, enableWorker: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2 });
       novo.loadSource(url);
       novo.attachMedia(el);
+      // play() antes do manifesto falha e o canal fica parado. Espera a lista carregar.
+      novo.on(Hls.Events.MANIFEST_PARSED, tocar);
       novo.on(Hls.Events.ERROR, (_, d) => {
-        if (!d.fatal) return;
-        if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { novo.recoverMediaError(); return; }
-        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && ++errosRede < 2 && d.details !== 'manifestLoadError') { novo.startLoad(); return; }
+        if (!d.fatal || acabou || !novo) return;
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR && ++errosMidia <= 1) { novo.recoverMediaError(); return; }
+        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && ++errosRede <= 2 && d.details !== 'manifestLoadError') { novo.startLoad(); return; }
         // hls.js não conseguiu (servidor bloqueia navegador/CORS, offline ou http). Tenta o player nativo.
-        if (hlsNativo(el)) nativo(); else { novo.destroy(); novo = null; falhar(el, motivoRede); }
+        if (hlsNativo(el)) nativo(); else { novo.destroy(); novo = null; falharUma(motivoRede); }
       });
     } else {
       el.src = url;
-      el.addEventListener('error', () => falhar(el, el.error && el.error.code === 3 ? 'formato' : motivoRede), { once: true });
+      el.addEventListener('error', () => falharUma(el.error && el.error.code === 3 ? 'formato' : motivoRede), { once: true });
+      tocar();
     }
-    el.play().catch(() => {});
-    // Se em 20s nada começou a tocar, avisa
-    const timer = setTimeout(() => { if (el.readyState < 3 && el.isConnected) falhar(el, 'tempo'); }, 20000);
+    // Se em 20s nada começou a tocar, avisa. Uma vez só: erro + tempo não podem pular dois links reserva.
+    timer = setTimeout(() => { if (el.readyState < 3 && el.isConnected) falharUma('tempo'); }, 20000);
     el.addEventListener('playing', () => clearTimeout(timer), { once: true });
     el.addEventListener('emptied', () => clearTimeout(timer), { once: true });
     if (novo) novo.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => { if (el === video) atualizarMenuIdioma(); });
     return {
-      destroy() { clearTimeout(timer); if (novo) novo.destroy(); },
+      destroy() { acabou = true; clearTimeout(timer); if (novo) novo.destroy(); },
       original,
       faixas() { return faixasDe(novo, el); },
       escolher(nome) { return escolherFaixa(novo, el, nome); }
@@ -143,7 +154,8 @@ window.Player = (function () {
   }
   function desenharIdiomas(box, opcoes) {
     if (!box) return;
-    box.innerHTML = opcoes.map((o) => `<button type="button" class="chip focusable${o.ativo ? ' ativo' : ''}" data-idioma="${o.nome.replace(/"/g, '"')}">${o.nome}</button>`).join('');
+    const html = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#39;' }[c]));
+    box.innerHTML = opcoes.map((o) => `<button type="button" class="chip focusable${o.ativo ? ' ativo' : ''}" data-idioma="${html(o.nome)}">${html(o.nome)}</button>`).join('');
   }
   function atualizarMenuIdioma() {
     const opcoes = opcoesIdioma();

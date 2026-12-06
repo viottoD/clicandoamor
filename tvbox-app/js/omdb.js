@@ -104,6 +104,8 @@ window.OMDB = (function () {
       }
       info = fichaDe(d);
       cache[k] = info;
+      const chaves = Object.keys(cache);
+      if (chaves.length > 250) chaves.slice(0, chaves.length - 180).forEach((c) => delete cache[c]);
       gravar('omdbCache', cache);
     }
     let mudou = false;

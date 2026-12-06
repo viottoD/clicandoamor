@@ -109,7 +109,11 @@ window.TMDB = (function () {
       }
     };
     await Promise.all([proximo(), proximo(), proximo(), proximo()]); // 4 buscas por vez
-    if (salvar) gravar('tmdbCache', cache);
+    if (salvar) {
+      const chaves = Object.keys(cache);
+      if (chaves.length > 400) chaves.slice(0, chaves.length - 250).forEach((c) => delete cache[c]);
+      gravar('tmdbCache', cache);
+    }
   }
 
   function limparCache() { gravar('tmdbCache', {}); }
