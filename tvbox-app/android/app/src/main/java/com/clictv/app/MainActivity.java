@@ -23,7 +23,7 @@ import android.media.AudioManager;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import android.provider.Settings;
-import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.widget.FrameLayout;
@@ -310,6 +310,10 @@ public class MainActivity extends AppCompatActivity {
             });
             embed.setFocusable(true);
             embed.setFocusableInTouchMode(true);
+            embed.setOnTouchListener((v, ev) -> {
+                if (canalAoVivo && ev.getAction() == MotionEvent.ACTION_DOWN) acordarBarraCanal();
+                return false;
+            });
             raiz.addView(embed, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         sairTelaCheia();
@@ -492,10 +496,17 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Barra do canal por cima do WebView. O player da página cobre os botões do site. */
+    private final Runnable esconderBarraCanal = () -> {
+        if (barraCanal != null) barraCanal.setVisibility(View.GONE);
+    };
+
+    /** Barra do canal por cima do WebView. Some em 5s e volta no toque na tela. */
     private void mostrarBarraCanal(boolean sim) {
         if (!sim) {
-            if (barraCanal != null) barraCanal.setVisibility(View.GONE);
+            if (barraCanal != null) {
+                barraCanal.removeCallbacks(esconderBarraCanal);
+                barraCanal.setVisibility(View.GONE);
+            }
             return;
         }
         if (barraCanal == null) {
@@ -516,18 +527,26 @@ public class MainActivity extends AppCompatActivity {
             tp.rightMargin = (int) (8 * dp);
             barraCanal.addView(botaoCanal("Voltar", () -> {
                 if (web != null) web.evaluateJavascript("window.Player&&Player.fechar&&Player.fechar()", null);
-            }));
+            }, false));
             barraCanal.addView(tituloCanal, tp);
-            barraCanal.addView(botaoCanal("Anterior", () -> trocarCanalEmbed(-1)));
-            barraCanal.addView(botaoCanal("Próximo", () -> trocarCanalEmbed(1)));
+            barraCanal.addView(botaoCanal("Anterior", () -> trocarCanalEmbed(-1), true));
+            barraCanal.addView(botaoCanal("Próximo", () -> trocarCanalEmbed(1), true));
             raiz.addView(barraCanal, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         }
-        barraCanal.setVisibility(View.VISIBLE);
-        barraCanal.bringToFront();
         atualizarTituloCanal();
+        acordarBarraCanal();
     }
 
-    private Button botaoCanal(String texto, Runnable acao) {
+    private void acordarBarraCanal() {
+        if (!canalAoVivo || barraCanal == null) return;
+        barraCanal.setVisibility(View.VISIBLE);
+        barraCanal.bringToFront();
+        if (telaCarregando != null && telaCarregando.getVisibility() == View.VISIBLE) telaCarregando.bringToFront();
+        barraCanal.removeCallbacks(esconderBarraCanal);
+        barraCanal.postDelayed(esconderBarraCanal, 5000);
+    }
+
+    private Button botaoCanal(String texto, Runnable acao, boolean continua) {
         Button b = new Button(this);
         b.setAllCaps(false);
         b.setText(texto);
@@ -535,7 +554,10 @@ public class MainActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             b.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#7C5CFF")));
         }
-        b.setOnClickListener(v -> acao.run());
+        b.setOnClickListener(v -> {
+            if (continua) acordarBarraCanal();
+            acao.run();
+        });
         return b;
     }
 

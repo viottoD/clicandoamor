@@ -473,8 +473,10 @@ window.Player = (function () {
   function mostrarToque() {
     $('player-toque').classList.add('visivel');
     clearTimeout(timerToque);
-    if (aoVivo) return;
-    timerToque = setTimeout(() => { if (!video.paused) $('player-toque').classList.remove('visivel'); }, 4000);
+    const espera = aoVivo ? 5000 : 4000;
+    timerToque = setTimeout(() => {
+      if (aoVivo || !video.paused) $('player-toque').classList.remove('visivel');
+    }, espera);
   }
   function ajustarToque() {
     const varios = lista.length > 1;
@@ -632,6 +634,8 @@ window.Player = (function () {
     const b = e.target.closest('.pt-btn');
     if (b && acoesToque[b.id]) { e.stopPropagation(); acoesToque[b.id](); if (!bloqueado) mostrarToque(); return; }
     if (e.target.closest('#pt-barra')) return;
+    // clique/toque na tela: no canal, mostra de novo (some sozinho em 5s)
+    if (aoVivo) { mostrarToque(); return; }
     // clique/toque na tela: só mostra/esconde os controles (não pausa)
     if (!ehToque()) $('player').classList.add('mouse');
     if ($('player-toque').classList.contains('visivel')) $('player-toque').classList.remove('visivel');
