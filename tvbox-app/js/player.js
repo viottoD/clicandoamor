@@ -58,18 +58,7 @@ window.Player = (function () {
 
     if (ehHls && window.Hls && Hls.isSupported()) {
       let errosRede = 0, errosMidia = 0;
-      novo = new Hls({
-        enableWorker: true,
-        capLevelToPlayerSize: true,
-        maxBufferLength: aoVivo ? 18 : 36,
-        maxMaxBufferLength: aoVivo ? 36 : 80,
-        backBufferLength: 10,
-        liveSyncDuration: 8,
-        startFragPrefetch: true,
-        manifestLoadingMaxRetry: 2,
-        levelLoadingMaxRetry: 3,
-        fragLoadingMaxRetry: 4
-      });
+      novo = new Hls({ maxBufferLength: 30, enableWorker: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2 });
       novo.loadSource(url);
       novo.attachMedia(el);
       // play() antes do manifesto falha e o canal fica parado. Espera a lista carregar.
