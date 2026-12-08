@@ -533,6 +533,17 @@ window.App = (function () {
             : '<p>No site você usa sempre a versão mais nova. No APK, o app avisa e se atualiza sozinho.</p>'}
         </div>
         <div class="bloco">
+          <h2>DNS da TV box</h2>
+          <p>Se os canais e os filmes não abrem no Wi-Fi de casa, mas abrem quando a box usa a internet do celular, o roteador não está respondendo o nome dos sites.
+          Com o DNS direto, o Click pergunta para a Cloudflare (1.1.1.1) e para o Google (8.8.8.8). A internet da casa continua a mesma — só o caminho dos nomes muda.
+          Na TV box isso já começa ligado.</p>
+          <p id="dns-status" style="margin-bottom:0">Disponível no aplicativo da TV box.</p>
+          <div class="botoes">
+            <button class="btn btn-primario focusable" id="btn-dns-ligar">Ligar DNS direto</button>
+            <button class="btn btn-ghost focusable" id="btn-dns-desligar">Usar o DNS do roteador</button>
+          </div>
+        </div>
+        <div class="bloco">
           <h2>Dados do aparelho</h2>
           <div class="botoes">
             <button class="btn btn-ghost focusable" id="btn-limpar-hist">Limpar "Continuar assistindo"</button>
@@ -853,6 +864,25 @@ window.App = (function () {
 
   function ligarConfig() {
     const recarregar = async (msg) => { toast('Carregando…'); await carregarDados(); toast(msg); mostrar('config'); };
+    const btnDns = $('#btn-dns-ligar');
+    if (btnDns && window.AndroidApp && AndroidApp.dns) {
+      const textoDns = () => {
+        const el = $('#dns-status');
+        if (!el) return;
+        const modo = AndroidApp.dnsModo ? AndroidApp.dnsModo() : '';
+        if (modo === 'sem') {
+          el.textContent = 'Esta box não deixa o app trocar o DNS. Atualize o Android System WebView pela Play Store.';
+          return;
+        }
+        el.textContent = AndroidApp.dnsAtivo()
+          ? 'Ligado. Os nomes dos sites passam pela Cloudflare e pelo Google, não pelo roteador.'
+          : 'Desligado. A box está usando o DNS do roteador. Se os links não abrirem, ligue o DNS direto.';
+      };
+      textoDns();
+      btnDns.onclick = () => { AndroidApp.dns(true); toast('DNS direto ligado. Recarregando…'); };
+      const btnOff = $('#btn-dns-desligar');
+      if (btnOff) btnOff.onclick = () => { AndroidApp.dns(false); toast('Voltando ao DNS do roteador…'); };
+    }
     $('#btn-salvar-fontes').onclick = () => {
       const f = {};
       Object.keys(NOMES_FONTE).forEach((tipo) => { f[tipo] = separarLinks($('#fonte-' + tipo).value).join(' '); });

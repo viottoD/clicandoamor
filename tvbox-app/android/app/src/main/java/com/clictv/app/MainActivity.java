@@ -20,6 +20,8 @@ import android.os.Environment;
 import android.os.Message;
 import android.os.SystemClock;
 import android.media.AudioManager;
+import androidx.webkit.ProxyConfig;
+import androidx.webkit.ProxyController;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import android.provider.Settings;
@@ -98,6 +100,10 @@ public class MainActivity extends AppCompatActivity {
     private boolean ehTv;
     private ValueCallback<Uri[]> arquivoEscolhido;
     private static final int PEDIDO_ARQUIVO = 7;
+    private boolean dnsLigado;
+    private String modoDns = "off";
+    private boolean paginaAberta;
+    private Bundle estadoSalvo;
     private long downloadAtualizacao = -1;
     private boolean castDisponivel;
     private String castUrl;
@@ -201,13 +207,96 @@ public class MainActivity extends AppCompatActivity {
         web.setFocusableInTouchMode(true);
         web.requestFocus();
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState);
-        else web.loadUrl("file:///android_asset/www/index.html");
+        estadoSalvo = savedInstanceState;
+        definirDns(querDns(), false);
 
         esconderBarras();
         iniciarCast();
         rede = new RedeTv(this);
         rede.ligar(this::aoReceberDaRede);
+    }
+
+    private final java.util.concurrent.Executor fioDns = r -> new Thread(r, "click-dns-cb").start();
+    private Runnable esperaProxy;
+
+    /** Na TV box o DNS direto começa ligado. No celular, só se a pessoa ligar em Ajustes. */
+    private boolean querDns() {
+        return getSharedPreferences("clictv", MODE_PRIVATE).getBoolean("dns_direto", ehTv);
+    }
+
+    /**
+     * Manda o WebView resolver os nomes por 1.1.1.1 e 8.8.8.8.
+     * Assim a lista e o vídeo abrem mesmo quando o roteador da box não responde.
+     */
+    private void definirDns(boolean ligar, boolean recarregar) {
+        if (esperaProxy != null) web.removeCallbacks(esperaProxy);
+        if (!ligar) {
+            dnsLigado = false;
+            modoDns = "off";
+            ProxyDns.parar();
+            if (!paginaAberta) {
+                esperaProxy = this::abrirPagina;
+                web.postDelayed(esperaProxy, 2000);
+            }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                try {
+                    ProxyController.getInstance().clearProxyOverride(fioDns, () -> runOnUiThread(() -> {
+                        if (esperaProxy != null) web.removeCallbacks(esperaProxy);
+                        if (recarregar && paginaAberta) web.reload();
+                        else abrirPagina();
+                    }));
+                    return;
+                } catch (Exception ignorado) { /* segue e abre do jeito normal */ }
+            }
+            if (esperaProxy != null) web.removeCallbacks(esperaProxy);
+            if (recarregar && paginaAberta) web.reload();
+            else abrirPagina();
+            return;
+        }
+        int porta = ProxyDns.ligar();
+        if (porta > 0 && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            aplicarProxy(porta, recarregar, true);
+            return;
+        }
+        ProxyDns.parar();
+        modoDns = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) ? "off" : "sem";
+        if (recarregar && paginaAberta) web.reload();
+        else abrirPagina();
+    }
+
+    private void aplicarProxy(int porta, boolean recarregar, boolean comLoopback) {
+        ProxyConfig.Builder regra = new ProxyConfig.Builder()
+                .addProxyRule("http://127.0.0.1:" + porta)
+                .addBypassRule("localhost")
+                .addBypassRule("127.0.0.1");
+        if (comLoopback) regra.addBypassRule("<-loopback>");
+        if (esperaProxy != null) web.removeCallbacks(esperaProxy);
+        final boolean loop = comLoopback;
+        esperaProxy = () -> {
+            if (dnsLigado) return;
+            if (loop) aplicarProxy(porta, recarregar, false);
+            else abrirPagina();
+        };
+        web.postDelayed(esperaProxy, 3000);
+        try {
+            ProxyController.getInstance().setProxyOverride(regra.build(), fioDns, () -> runOnUiThread(() -> {
+                if (esperaProxy != null) web.removeCallbacks(esperaProxy);
+                dnsLigado = true;
+                modoDns = "proxy";
+                if (recarregar && paginaAberta) web.reload();
+                else abrirPagina();
+            }));
+        } catch (Exception e) {
+            if (comLoopback) aplicarProxy(porta, recarregar, false);
+            else abrirPagina();
+        }
+    }
+
+    private void abrirPagina() {
+        if (paginaAberta || web == null) return;
+        paginaAberta = true;
+        if (estadoSalvo != null) web.restoreState(estadoSalvo);
+        else web.loadUrl("file:///android_asset/www/index.html");
     }
 
     /** Pop-up de anúncio: entrega uma janela invisível que é jogada fora assim que começa a carregar. */
@@ -1200,6 +1289,22 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public boolean ehTv() { return ehTv; }
+
+        /** true quando os nomes dos sites não passam pelo DNS do roteador. */
+        @JavascriptInterface
+        public boolean dnsAtivo() { return dnsLigado; }
+
+        @JavascriptInterface
+        public String dnsModo() { return modoDns == null ? "off" : modoDns; }
+
+        /** Liga ou desliga o DNS direto e recarrega o app. */
+        @JavascriptInterface
+        public void dns(final boolean ligar) {
+            runOnUiThread(() -> {
+                getSharedPreferences("clictv", MODE_PRIVATE).edit().putBoolean("dns_direto", ligar).apply();
+                definirDns(ligar, true);
+            });
+        }
 
         /** true = deitar a tela (vídeo tocando); false = voltar a girar livremente. */
         @JavascriptInterface
