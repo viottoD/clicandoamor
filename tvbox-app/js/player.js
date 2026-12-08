@@ -27,6 +27,34 @@ window.Player = (function () {
 
   function falhar(el, motivo) { el.dispatchEvent(new CustomEvent('falhou', { detail: motivo })); }
 
+  // No ao vivo, se o vídeo cola na ponta (sem nada na frente), recua uma vez e espera.
+  // Ficar pulando de volta para o ao vivo é o que trava a imagem na TV.
+  function acompanharFolga(el, acabou) {
+    let ultimo = 0;
+    const afastar = () => {
+      if (acabou()) return;
+      const agora = Date.now();
+      if (agora - ultimo < 15000) return;
+      let fim = 0, ini = 0;
+      try {
+        const faixa = el.seekable;
+        if (!faixa || !faixa.length) return;
+        fim = faixa.end(faixa.length - 1);
+        ini = faixa.start(0);
+      } catch (e) { return; }
+      const janela = fim - ini;
+      if (!(janela > 8)) return;
+      if (fim - el.currentTime > 3) return;
+      const folga = Math.min(12, Math.max(6, janela * 0.2));
+      const alvo = Math.max(ini, fim - folga);
+      if (!(alvo < el.currentTime - 1)) return;
+      ultimo = agora;
+      try { el.currentTime = alvo; } catch (e) {}
+    };
+    el.addEventListener('playing', afastar);
+    el.addEventListener('waiting', afastar);
+  }
+
   /* Carrega o link no elemento <video>. Ordem de tentativas:
      1) hls.js  2) player nativo do aparelho (quando o servidor bloqueia o hls.js)
      Links http:// em página https:// (GitHub Pages) são tentados como https://.   */
@@ -54,19 +82,36 @@ window.Player = (function () {
       el.src = url;
       tocar();
       el.addEventListener('error', () => falharUma(motivoRede), { once: true });
+      if (aoVivo) acompanharFolga(el, () => acabou);
     };
 
     if (ehHls && window.Hls && Hls.isSupported()) {
       let errosRede = 0, errosMidia = 0;
-      novo = new Hls({ maxBufferLength: 30, enableWorker: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2 });
+      const opcoes = { maxBufferLength: 30, enableWorker: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2 };
+      // Canal ao vivo: fica um pouco atrás da ponta e não fica pulando de volta para o ao vivo (isso trava a TV).
+      if (aoVivo) {
+        opcoes.lowLatencyMode = false;
+        opcoes.liveDurationInfinity = true;
+        opcoes.maxLiveSyncPlaybackRate = 1;
+        opcoes.liveSyncDurationCount = 2;
+        opcoes.liveMaxLatencyDurationCount = Infinity;
+      }
+      novo = new Hls(opcoes);
       novo.loadSource(url);
       novo.attachMedia(el);
       // play() antes do manifesto falha e o canal fica parado. Espera a lista carregar.
       novo.on(Hls.Events.MANIFEST_PARSED, tocar);
+      if (aoVivo) acompanharFolga(el, () => acabou);
       novo.on(Hls.Events.ERROR, (_, d) => {
         if (!d.fatal || acabou || !novo) return;
         if (d.type === Hls.ErrorTypes.MEDIA_ERROR && ++errosMidia <= 1) { novo.recoverMediaError(); return; }
-        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && ++errosRede <= 2 && d.details !== 'manifestLoadError') { novo.startLoad(); return; }
+        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && ++errosRede <= 2 && d.details !== 'manifestLoadError') {
+          const t = el.currentTime;
+          // Continua de onde parou. startLoad() sem posição joga o canal de volta na ponta e trava.
+          if (aoVivo && isFinite(t) && t > 1) novo.startLoad(t);
+          else novo.startLoad();
+          return;
+        }
         // hls.js não conseguiu (servidor bloqueia navegador/CORS, offline ou http). Tenta o player nativo.
         if (hlsNativo(el)) nativo(); else { novo.destroy(); novo = null; falharUma(motivoRede); }
       });
@@ -74,6 +119,7 @@ window.Player = (function () {
       el.src = url;
       el.addEventListener('error', () => falharUma(el.error && el.error.code === 3 ? 'formato' : motivoRede), { once: true });
       tocar();
+      if (aoVivo) acompanharFolga(el, () => acabou);
     }
     // Se em 20s nada começou a tocar, avisa. Uma vez só: erro + tempo não podem pular dois links reserva.
     timer = setTimeout(() => { if (el.readyState < 3 && el.isConnected) falharUma('tempo'); }, 20000);
