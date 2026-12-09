@@ -328,7 +328,10 @@ public class MainActivity extends AppCompatActivity {
     private void mostrarEmbed(String url) {
         if (embed == null) {
             embed = new WebView(this);
-            embed.setBackgroundColor(0xFF000000);
+            // Fundo transparente e sem camada extra: na box, fundo opaco faz o Chrome
+            // desenhar o vídeo na página (~20fps). Assim ele pode ir para o chip de vídeo.
+            embed.setBackgroundColor(0x00000000);
+            if (ehTv) embed.setLayerType(View.LAYER_TYPE_NONE, null);
             WebSettings s = embed.getSettings();
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);
