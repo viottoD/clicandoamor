@@ -55,15 +55,20 @@ android {
     }
 
     compileOptions {
+        coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
 }
 
 dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'
     implementation 'androidx.webkit:webkit:1.8.0' // injeta js/anuncios.js também nos iframes de anúncio
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.mediarouter:mediarouter:1.7.0'
+    implementation 'androidx.media3:media3-exoplayer:1.4.1' // vídeo no chip da box, fora do Chrome
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
     implementation 'com.google.android.gms:play-services-cast-framework:21.5.0' // transmite só o vídeo
 }
 

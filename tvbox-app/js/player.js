@@ -8,6 +8,7 @@ window.Player = (function () {
   let timerInfo = null, timerSalvar = null;
   let modoYt = false; // tocando um link do YouTube (ver js/youtube.js)
   let modoEmbed = false; // página de embed (iframe), não um arquivo de vídeo
+  let modoNativo = false; // vídeo no chip da box, fora do Chrome
 
   function linkValido(url) {
     return url && /^(https?|rtmp|rtsp|file):/i.test(url.trim()) && !/COLE_AQUI/i.test(url);
@@ -266,6 +267,7 @@ window.Player = (function () {
     mostrarInfo();
     sairDoYoutube();
     sairDoEmbed();
+    sairDoChip();
     if (!linkValido(item.url)) {
       if (hls) { hls.destroy(); hls = null; }
       video.removeAttribute('src'); video.load();
@@ -274,6 +276,7 @@ window.Player = (function () {
       return;
     }
     if (YouTube.ehLink(item.url)) { tocarYoutube(item); return; }
+    if (podeChip(item.url)) { tocarNoChip(item); return; }
     if (itemEhEmbed(item)) { tocarEmbed(item); return; }
     carregando(true);
     hls = carregar(video, item.url.trim(), hls);
@@ -300,6 +303,25 @@ window.Player = (function () {
   }
   // APK: o embed abre numa tela de navegador dentro do app (toca como no Chrome, sem sair do ClicTV)
   const embedNativo = () => !!(window.AndroidApp && window.AndroidApp.abrirEmbed);
+  function podeChip(url) {
+    return !!(window.AndroidApp && AndroidApp.ehTv && AndroidApp.ehTv() && AndroidApp.abrirVideoNativo
+      && /\.(m3u8?|mp4|webm|mkv|mpd)(\?|$)/i.test(url || ''));
+  }
+  function sairDoChip() {
+    if (!modoNativo) return;
+    modoNativo = false;
+    if (window.AndroidApp && AndroidApp.fecharVideoNativo) AndroidApp.fecharVideoNativo();
+  }
+  function tocarNoChip(item) {
+    if (hls) { hls.destroy(); hls = null; }
+    video.pause(); video.removeAttribute('src'); video.load();
+    modoNativo = true;
+    carregando(false);
+    window.AndroidApp.abrirVideoNativo(item.url.trim(), !!aoVivo);
+  }
+  // A página do embed entregou um arquivo de vídeo: a box passa a tocar no chip.
+  function modoChip() { modoNativo = true; carregando(false); }
+  function modoChipFalho() { modoNativo = false; }
   function sairDoEmbed() {
     if (!modoEmbed) return;
     modoEmbed = false;
@@ -419,6 +441,7 @@ window.Player = (function () {
     if (hls) { hls.destroy(); hls = null; }
     sairDoYoutube();
     sairDoEmbed();
+    sairDoChip();
     video.pause(); video.removeAttribute('src'); video.load();
     $('player').classList.add('oculto');
     $('player').classList.remove('aovivo');
@@ -444,6 +467,19 @@ window.Player = (function () {
     if (bloqueado) { mostrarTrava(); return true; } // tela bloqueada: ignora teclas e o Voltar
     if (ehVoltar) { fechar(); return true; }
     mostrarToque();
+    if (modoNativo) {
+      switch (e.key) {
+        case 'Enter': case ' ': case 'MediaPlayPause':
+          if (window.AndroidApp && AndroidApp.abrirVideoNativo) { /* play/pause fica no aparelho */ }
+          return true;
+        case 'ArrowUp': case 'ChannelUp': trocar(-1); return true;
+        case 'ArrowDown': case 'ChannelDown': trocar(1); return true;
+        case 'ArrowLeft': case 'MediaRewind': return true;
+        case 'ArrowRight': case 'MediaFastForward': return true;
+      }
+      if (e.keyCode === 23 || e.keyCode === 13) return true;
+      return true;
+    }
     if (modoEmbed) {
       // Só troca de canal; o resto (OK, setas, espaço) segue para o player embutido
       switch (e.key) {
@@ -697,5 +733,5 @@ window.Player = (function () {
     if (previewEl) { previewEl.pause(); previewEl.removeAttribute('src'); previewEl.load(); previewEl.remove(); previewEl = null; }
   }
 
-  return { espelhar, abrirNoNavegador, embedSemVideo, trocarCanal: trocar, abrir, fechar, preview, pararPreview, linkValido, idiomas: opcoesIdioma, escolherIdioma, get aberto() { return !$('player').classList.contains('oculto'); } };
+  return { espelhar, abrirNoNavegador, embedSemVideo, trocarCanal: trocar, abrir, fechar, modoChip, modoChipFalho, preview, pararPreview, linkValido, idiomas: opcoesIdioma, escolherIdioma, get aberto() { return !$('player').classList.contains('oculto'); } };
 })();

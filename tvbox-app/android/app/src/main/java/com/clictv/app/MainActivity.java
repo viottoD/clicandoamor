@@ -117,6 +117,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout painelTvs;
     private LinearLayout listaTvs;
     private RedeTv rede;
+    private PlayerChip chip;
     private String enderecoApp = "";
     private String castPagina;
     private boolean castEmbed;
@@ -140,6 +141,7 @@ public class MainActivity extends AppCompatActivity {
         raiz = new FrameLayout(this);
         raiz.setBackgroundColor(0xFF000000);
         raiz.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        chip = new PlayerChip(this, raiz);
         setContentView(raiz);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true); // players em iframe que dependem de cookie
@@ -996,6 +998,10 @@ public class MainActivity extends AppCompatActivity {
         return embed != null && embed.getVisibility() == View.VISIBLE;
     }
 
+    private boolean chipAberto() {
+        return chip != null && chip.aberto();
+    }
+
     // Redes de pop-up / anúncio invasivo conhecidas (o app bloqueia só dentro do player embed)
     private static final String[] REDES_ANUNCIO = {
             "createlouisville.org", "tagivi.com", "propellerads", "propellerclick", "monetag", "popads.net", "popcash.net",
@@ -1055,6 +1061,30 @@ public class MainActivity extends AppCompatActivity {
             if (atual.contains("m3u8") || atual.contains(".mpd")) return;
         }
         fluxoUrl = s;
+        if (playlist && ehTv) oferecerChip(s);
+    }
+
+    /** A página pediu um vídeo de verdade. Na box, toca no chip em vez de deixar o Chrome desenhar. */
+    private void oferecerChip(String url) {
+        runOnUiThread(() -> {
+            if (!ehTv || chip == null || chip.aberto() || !embedAberto()) return;
+            String referer = embed != null ? embed.getUrl() : null;
+            final WebView pagina = embed;
+            chip.tocar(url, canalAoVivo, referer, () -> {
+                if (pagina != null) {
+                    pagina.setVisibility(View.VISIBLE);
+                    pagina.onResume();
+                }
+                if (web != null) web.evaluateJavascript("window.Player&&Player.modoChipFalho&&Player.modoChipFalho()", null);
+                aviso("O chip não aceitou esse vídeo. Voltando à página.");
+            });
+            if (embed != null) {
+                embed.onPause();
+                embed.setVisibility(View.INVISIBLE);
+            }
+            if (web != null) web.evaluateJavascript("window.Player&&Player.modoChip&&Player.modoChip()", null);
+            web.requestFocus();
+        });
     }
 
     private void ligarBuscaTvs() {
@@ -1533,6 +1563,21 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
+        /** Link direto (.m3u8, .mp4): na box toca no chip, não no Chrome. */
+        @JavascriptInterface
+        public void abrirVideoNativo(final String url, final boolean aoVivo) {
+            runOnUiThread(() -> {
+                if (chip == null) return;
+                canalAoVivo = aoVivo;
+                chip.tocar(url, aoVivo, null, () -> aviso("Não consegui tocar esse vídeo no chip da box."));
+            });
+        }
+
+        @JavascriptInterface
+        public void fecharVideoNativo() {
+            runOnUiThread(() -> { if (chip != null) chip.fechar(); });
+        }
+
         /** Fecha a tela do player embed. */
         @JavascriptInterface
         public void fecharEmbed() {
@@ -1573,12 +1618,31 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int tecla = event.getKeyCode();
-        if (embedAberto() && (tecla == KeyEvent.KEYCODE_CHANNEL_UP || tecla == KeyEvent.KEYCODE_CHANNEL_DOWN)) {
+        boolean trocaCanal = tecla == KeyEvent.KEYCODE_CHANNEL_UP || tecla == KeyEvent.KEYCODE_CHANNEL_DOWN
+                || (chipAberto() && (tecla == KeyEvent.KEYCODE_DPAD_UP || tecla == KeyEvent.KEYCODE_DPAD_DOWN));
+        if ((embedAberto() || chipAberto()) && trocaCanal) {
             if (event.getAction() == KeyEvent.ACTION_UP) {
-                web.evaluateJavascript("window.Player&&Player.trocarCanal(" + (tecla == KeyEvent.KEYCODE_CHANNEL_UP ? -1 : 1) + ")", null);
+                int delta = (tecla == KeyEvent.KEYCODE_CHANNEL_UP || tecla == KeyEvent.KEYCODE_DPAD_UP) ? -1 : 1;
+                web.evaluateJavascript("window.Player&&Player.trocarCanal(" + delta + ")", null);
                 acordarControles();
             }
             return true;
+        }
+        if (chipAberto() && event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (tecla == KeyEvent.KEYCODE_DPAD_CENTER || tecla == KeyEvent.KEYCODE_ENTER
+                    || tecla == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || tecla == KeyEvent.KEYCODE_MEDIA_PLAY
+                    || tecla == KeyEvent.KEYCODE_MEDIA_PAUSE) {
+                chip.alternar();
+                return true;
+            }
+            if (tecla == KeyEvent.KEYCODE_DPAD_LEFT || tecla == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                chip.pular(-10_000);
+                return true;
+            }
+            if (tecla == KeyEvent.KEYCODE_DPAD_RIGHT || tecla == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+                chip.pular(10_000);
+                return true;
+            }
         }
         if (embedAberto() && event.getAction() == KeyEvent.ACTION_DOWN && tecla != KeyEvent.KEYCODE_BACK) {
             boolean revela = tecla == KeyEvent.KEYCODE_DPAD_CENTER || tecla == KeyEvent.KEYCODE_ENTER
@@ -1708,6 +1772,7 @@ public class MainActivity extends AppCompatActivity {
         super.onPause();
         web.onPause();
         if (embed != null) embed.onPause();
+        if (chip != null) chip.pausar();
         restaurarSom();
     }
 
@@ -1716,6 +1781,7 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         web.onResume();
         if (embedAberto()) embed.onResume();
+        if (chip != null) chip.continuar();
     }
 
     @Override
@@ -1725,6 +1791,7 @@ public class MainActivity extends AppCompatActivity {
         }
         restaurarSom();
         if (rede != null) rede.parar();
+        if (chip != null) chip.fechar();
         if (embed != null) embed.destroy();
         if (web != null) web.destroy();
         super.onDestroy();
