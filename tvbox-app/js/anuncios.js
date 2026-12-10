@@ -135,17 +135,19 @@
     } catch (e) { /* elemento sumiu */ }
   }
 
-  // Anúncio sem botão (ou antes dele liberar): acelera até o fim. Só em vídeo curto e com duração
-  // conhecida, para nunca mexer em canal ao vivo (que não tem fim).
+  // Anúncio sem botão: acelera só o vídeo que está DENTRO do iframe de anúncio.
+  // Na página do filme isso derrubava o próprio vídeo.
   function pularSozinho() {
-    document.querySelectorAll('video').forEach((v) => {
-      if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 90) return;
-      try {
-        if (!v.muted) { v.muted = true; mutadosPorNos.add(v); }
-        if (v.playbackRate < 16) v.playbackRate = 16;
-        if (v.currentTime < v.duration - 0.4) v.currentTime = Math.max(0, v.duration - 0.15);
-      } catch (e) { /* anúncio sem duração ainda */ }
-    });
+    if (EH_FRAME_ANUNCIO) {
+      document.querySelectorAll('video').forEach((v) => {
+        if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 90) return;
+        try {
+          if (!v.muted) { v.muted = true; mutadosPorNos.add(v); }
+          if (v.playbackRate < 16) v.playbackRate = 16;
+          if (v.currentTime < v.duration - 0.4) v.currentTime = Math.max(0, v.duration - 0.15);
+        } catch (e) { /* anúncio sem duração ainda */ }
+      });
+    }
     botoesPular().forEach((el) => {
       try { el.disabled = false; el.removeAttribute('aria-disabled'); el.setAttribute('data-clictv-pular', ''); } catch (e) {}
       clicar(el);
@@ -194,6 +196,7 @@
     if (el) clicar(el);
   };
   function acelerar() {
+    if (!EH_FRAME_ANUNCIO) return;
     document.querySelectorAll('video').forEach((v) => {
       if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 180) return;
       try {

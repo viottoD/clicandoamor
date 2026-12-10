@@ -111,6 +111,7 @@ public class MainActivity extends AppCompatActivity {
     private String castTitulo = "Click";
     private boolean castAoVivo;
     private volatile String fluxoUrl;
+    private volatile long fluxoEm;
     private volatile String faixasJson = "[]";
     private MediaRouteSelector seletorCast;
     private MediaRouter.Callback buscaRotas;
@@ -373,8 +374,8 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                     guardarFluxo(r.getUrl());
-                    if (r.isForMainFrame() || !ehRedeDeAnuncio(r.getUrl())) return null;
-                    return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
+                    // Não corta a rede do anúncio. Vários players só soltam o filme depois que o anúncio carrega.
+                    return null;
                 }
                 @Override
                 public void onPageFinished(WebView v, String url) {
@@ -501,13 +502,21 @@ public class MainActivity extends AppCompatActivity {
                 anuncioAcabouEm = 0;
                 if (embed != null) embed.evaluateJavascript("window.__clictvLiberar=true;", null);
                 atualizarSom();
+                // O filme já está na tela. Só agora o arquivo vai para o chip, nunca o anúncio de antes.
+                if (ehTv && fluxoUrl != null && SystemClock.uptimeMillis() - fluxoEm < 6000 && (chip == null || !chip.aberto())) {
+                    String u = fluxoUrl.toLowerCase(java.util.Locale.ROOT);
+                    if (u.contains("m3u8") || u.contains(".mpd") || u.contains(".mp4")) oferecerChip(fluxoUrl);
+                }
             });
         }
 
         /** Endereço real do vídeo que está tocando (m3u8/mp4), para mandar só ele à TV. */
         @JavascriptInterface
         public void fluxo(String url) {
-            if (url != null && url.startsWith("http") && !url.contains(".html")) fluxoUrl = url;
+            if (url != null && url.startsWith("http") && !url.contains(".html")) {
+                fluxoUrl = url;
+                fluxoEm = SystemClock.uptimeMillis();
+            }
         }
 
         /** Os scripts da página olham este número; quando muda, apertam o botão de pular. */
@@ -1069,7 +1078,7 @@ public class MainActivity extends AppCompatActivity {
             if (atual.contains("m3u8") || atual.contains(".mpd")) return;
         }
         fluxoUrl = s;
-        if (playlist && ehTv) oferecerChip(s);
+        fluxoEm = SystemClock.uptimeMillis();
     }
 
     /** A página pediu o arquivo do canal. Toca no chip e tira o site da frente. */
