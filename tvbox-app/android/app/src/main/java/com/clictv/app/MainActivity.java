@@ -367,7 +367,7 @@ public class MainActivity extends AppCompatActivity {
                     if (!esquema.equals("http") && !esquema.equals("https")) return true; // intent://, market://
                     return false;
                 }
-                // Scripts de redes de pop-up/anúncio: nem chegam a carregar
+                // O anúncio precisa carregar. O app só esconde a tela e aperta Pular quando o botão libera.
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                     guardarFluxo(r.getUrl());

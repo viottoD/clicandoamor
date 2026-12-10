@@ -135,21 +135,10 @@
     } catch (e) { /* elemento sumiu */ }
   }
 
-  // Anúncio sem botão: acelera só o vídeo que está DENTRO do iframe de anúncio.
-  // Na página do filme isso derrubava o próprio vídeo.
+  // Só aperta Pular quando o botão já pode. Antes do tempo o player não solta o filme.
   function pularSozinho() {
-    if (EH_FRAME_ANUNCIO) {
-      document.querySelectorAll('video').forEach((v) => {
-        if (!isFinite(v.duration) || v.duration <= 0 || v.duration > 90) return;
-        try {
-          if (!v.muted) { v.muted = true; mutadosPorNos.add(v); }
-          if (v.playbackRate < 16) v.playbackRate = 16;
-          if (v.currentTime < v.duration - 0.4) v.currentTime = Math.max(0, v.duration - 0.15);
-        } catch (e) { /* anúncio sem duração ainda */ }
-      });
-    }
-    botoesPular().forEach((el) => {
-      try { el.disabled = false; el.removeAttribute('aria-disabled'); el.setAttribute('data-clictv-pular', ''); } catch (e) {}
+    botoesPular().filter(ativo).forEach((el) => {
+      try { el.setAttribute('data-clictv-pular', ''); } catch (e) {}
       clicar(el);
     });
   }
@@ -399,11 +388,17 @@
       voltarVelocidade();
       return;
     }
-    // Enquanto a tela está preta, os elementos ficam invisíveis; tira o estilo um instante para medir
     if (estilo) estilo.disabled = true;
     const noAr = !EH_FRAME_ANUNCIO && [...document.querySelectorAll('video')].some(ehConteudo);
+    tickVerificar++;
+    const largo = tickVerificar % 3 === 0;
+    const botoes = botoesPular(largo);
+    const forte = temMarca() || botoes.length > 0 || (EH_FRAME_ANUNCIO && videoTocando());
+    if (largo && temTextoAnuncio()) textoAnuncioAte = Date.now() + 2500;
+    const anuncio = !noAr && (forte || Date.now() < textoAnuncioAte);
+    if (estilo) estilo.disabled = false;
+
     if (noAr) {
-      if (estilo) { estilo.disabled = false; }
       emAnuncio = false;
       ultimoSinal = 0;
       telaPreta(false);
@@ -418,17 +413,32 @@
       }
       return;
     }
-    tickVerificar++;
-    relatarFaixas();
-    // Não esconde, não muta e não fecha o anúncio. O site do canal bloqueia o vídeo se o anúncio não aparecer.
-    if ([...document.querySelectorAll('video')].some(ehConteudo)) {
-      jaTocou = true;
-      if (!conteudoAvisado && !EH_FRAME_ANUNCIO && ponte && ponte.conteudo) {
-        conteudoAvisado = true;
-        try { ponte.conteudo(id); } catch (e) {}
+
+    if (anuncio) ultimoSinal = Date.now();
+    const agora = anuncio || (emAnuncio && Date.now() - ultimoSinal < 1500);
+    if (agora !== emAnuncio) {
+      emAnuncio = agora;
+      telaPreta(agora);
+      if (!agora) {
+        semSom(false);
+        voltarVelocidade();
+        depoisDoAnuncio();
+      }
+    }
+    if (agora) {
+      semSom(true);
+      if (Date.now() - ultimoClique > 1500) {
+        const pronto = botoes.find(ativo);
+        if (pronto) { ultimoClique = Date.now(); clicar(pronto); }
       }
     } else {
+      relatarFaixas();
       darPlay();
+    }
+    if (ponte && ponte.anuncio && (agora !== anuncioAvisado || (agora && Date.now() - avisoAnuncioEm > 2000))) {
+      anuncioAvisado = agora;
+      avisoAnuncioEm = Date.now();
+      try { ponte.anuncio(id, agora, false); } catch (e) {}
     }
   }
 
