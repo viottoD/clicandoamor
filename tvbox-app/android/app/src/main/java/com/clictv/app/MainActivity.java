@@ -303,25 +303,24 @@ public class MainActivity extends AppCompatActivity {
         else web.loadUrl("file:///android_asset/www/index.html");
     }
 
-    /** Pop-up de anúncio: entrega uma janela invisível que é jogada fora assim que começa a carregar. */
+    /** Janela aberta pelo site (anúncio). Não fecha na hora: o site trata isso como anúncio bloqueado. */
     private boolean descartarPopup(Message msg) {
-        final WebView descartavel = new WebView(MainActivity.this);
-        descartavel.setWebViewClient(new WebViewClient() {
-            @Override
-            @SuppressWarnings("deprecation")
-            public boolean shouldOverrideUrlLoading(WebView w, String url) {
-                w.post(w::destroy);
-                return true;
-            }
-            @Override
-            public void onPageStarted(WebView w, String url, android.graphics.Bitmap icone) {
-                w.stopLoading();
-                w.post(w::destroy);
-            }
-        });
+        final WebView janela = new WebView(this);
+        WebSettings s = janela.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace(" wv)", ")").replace("Version/4.0 ", ""));
+        janela.setAlpha(0f);
+        raiz.addView(janela, 0, new FrameLayout.LayoutParams(1, 1));
         WebView.WebViewTransport t = (WebView.WebViewTransport) msg.obj;
-        t.setWebView(descartavel);
+        t.setWebView(janela);
         msg.sendToTarget();
+        janela.postDelayed(() -> {
+            try { raiz.removeView(janela); } catch (Exception ignorado) {}
+            try { janela.destroy(); } catch (Exception ignorado) {}
+        }, 20000);
         return true;
     }
 
@@ -346,8 +345,8 @@ public class MainActivity extends AppCompatActivity {
             s.setUseWideViewPort(true);
             s.setLoadWithOverviewMode(true);
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-            // mesmo "nome" do Chrome do celular (sem a marca "wv" de app), para o site não recusar
-            s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace(" wv)", ")"));
+            // Chrome de verdade: sem "wv" e sem "Version/4.0", que denunciam o app.
+            s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace(" wv)", ")").replace("Version/4.0 ", ""));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 embed.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
             }
@@ -365,10 +364,8 @@ public class MainActivity extends AppCompatActivity {
                 public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                     Uri u = r.getUrl();
                     String esquema = u.getScheme() == null ? "" : u.getScheme();
-                    if (!esquema.equals("http") && !esquema.equals("https")) return true; // intent://, market:// de anúncio
-                    if (!r.isForMainFrame() || !embedCarregou) return false;               // redirecionamentos iniciais e iframes: livre
-                    // depois que o player abriu, anúncio não troca a página por outra de outro site
-                    return hostEmbed != null && !hostEmbed.equalsIgnoreCase(u.getHost());
+                    if (!esquema.equals("http") && !esquema.equals("https")) return true; // intent://, market://
+                    return false;
                 }
                 // Scripts de redes de pop-up/anúncio: nem chegam a carregar
                 @Override
@@ -442,7 +439,12 @@ public class MainActivity extends AppCompatActivity {
         hostEmbed = null;
         embed.setVisibility(View.VISIBLE);
         embed.onResume();
-        embed.loadUrl(url);
+        java.util.Map<String, String> origem = new java.util.HashMap<>();
+        try {
+            Uri alvo = Uri.parse(url);
+            if (alvo.getHost() != null) origem.put("Referer", alvo.getScheme() + "://" + alvo.getHost() + "/");
+        } catch (Exception ignorado) {}
+        embed.loadUrl(url, origem);
         embed.requestFocus();
         mostrarBotaoIdioma(true);
         mostrarBotaoTransmitir(true);

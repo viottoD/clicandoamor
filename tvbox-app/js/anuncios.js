@@ -419,51 +419,16 @@
       return;
     }
     tickVerificar++;
-    const largo = tickVerificar % 3 === 0;
-    const botoes = botoesPular(largo);
-    const forte = temMarca() || botoes.length > 0 || (EH_FRAME_ANUNCIO && videoTocando());
-    if (largo && temTextoAnuncio()) textoAnuncioAte = Date.now() + 2500;
-    const anuncio = forte || Date.now() < textoAnuncioAte;
-    if (estilo) estilo.disabled = false;
-    try { fecharPopups(); } catch (e) { /* página diferente do esperado */ }
-
-    if (anuncio) ultimoSinal = Date.now();
-    const agora = anuncio || (emAnuncio && Date.now() - ultimoSinal < 1500); // evita piscar entre dois anúncios
-
-    if (agora !== emAnuncio) {
-      emAnuncio = agora;
-      telaPreta(agora);
-      if (!agora) {
-        semSom(false);
-        voltarVelocidade();
-        botaoFocado = null;
-        jaTocou = false;
-        fimAnuncio = Date.now();
-        ultimoPlay = 0;
-        depoisDoAnuncio();
+    relatarFaixas();
+    // Não esconde, não muta e não fecha o anúncio. O site do canal bloqueia o vídeo se o anúncio não aparecer.
+    if ([...document.querySelectorAll('video')].some(ehConteudo)) {
+      jaTocou = true;
+      if (!conteudoAvisado && !EH_FRAME_ANUNCIO && ponte && ponte.conteudo) {
+        conteudoAvisado = true;
+        try { ponte.conteudo(id); } catch (e) {}
       }
-    }
-    if (agora) {
-      acelerar();
-      pularSozinho();
-      semSom(true);
-    }
-    if (!agora) relatarFaixas();
-    // A ponte acorda o Android. Sem anúncio, uma vez basta; com anúncio, a cada 2s (o app esquece em 3s).
-    if (ponte && ponte.anuncio && (agora !== anuncioAvisado || (agora && Date.now() - avisoAnuncioEm > 2000))) {
-      anuncioAvisado = agora;
-      avisoAnuncioEm = Date.now();
-      try { ponte.anuncio(id, agora, false); } catch (e) {}
-    }
-
-    if (!agora) {
-      if ([...document.querySelectorAll('video')].some(ehConteudo)) {
-        jaTocou = true;
-        // avisa o app que o canal começou: some a tela de carregando
-        if (!conteudoAvisado && !EH_FRAME_ANUNCIO && ponte && ponte.conteudo) { conteudoAvisado = true; try { ponte.conteudo(id); } catch (e) {} }
-      } else {
-        darPlay();
-      }
+    } else {
+      darPlay();
     }
   }
 
