@@ -59,6 +59,9 @@ public final class PlayerChip {
     private boolean aoVivo;
     private boolean querTocar;
     private Runnable aoFalhar;
+    private Runnable aoPronto;
+    private Runnable aoToque;
+    private boolean avisouPronto;
     private int retomadas;
     private int geracao;
     private long prontoEm;
@@ -83,11 +86,15 @@ public final class PlayerChip {
         return tela != null;
     }
 
-    public boolean aoVivo() {
-        return aoVivo;
+    public void setAoToque(Runnable aoToque) {
+        this.aoToque = aoToque;
     }
 
     public void tocar(String url, boolean aoVivo, String referer, Runnable aoFalhar) {
+        tocar(url, aoVivo, referer, aoFalhar, null);
+    }
+
+    public void tocar(String url, boolean aoVivo, String referer, Runnable aoFalhar, Runnable aoPronto) {
         if (url == null || !url.startsWith("http")) {
             if (aoFalhar != null) aoFalhar.run();
             return;
@@ -96,6 +103,8 @@ public final class PlayerChip {
         this.url = url;
         this.aoVivo = aoVivo;
         this.aoFalhar = aoFalhar;
+        this.aoPronto = aoPronto;
+        this.avisouPronto = false;
         this.retomadas = 0;
         this.prontoEm = 0;
 
@@ -145,6 +154,11 @@ public final class PlayerChip {
                     fio.removeCallbacks(folga);
                     retomadas = 0;
                     prontoEm = System.currentTimeMillis();
+                    if (!avisouPronto && aoPronto != null) {
+                        avisouPronto = true;
+                        Runnable ok = aoPronto;
+                        activity.runOnUiThread(ok);
+                    }
                 } else if (state == Player.STATE_BUFFERING && prontoEm > 0 && aoVivo) {
                     fio.removeCallbacks(folga);
                     fio.postDelayed(folga, 5_000);
@@ -166,6 +180,10 @@ public final class PlayerChip {
         tela.setKeepScreenOn(true);
         tela.setFocusable(false);
         tela.setBackgroundColor(0xFF000000);
+        tela.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() == android.view.MotionEvent.ACTION_DOWN && aoToque != null) aoToque.run();
+            return false;
+        });
         raiz.addView(tela, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         fio.postDelayed(vigia, ESPERA_MS);
@@ -242,6 +260,7 @@ public final class PlayerChip {
         fio.removeCallbacks(folga);
         querTocar = false;
         aoFalhar = null;
+        aoPronto = null;
         if (player != null) {
             player.release();
             player = null;

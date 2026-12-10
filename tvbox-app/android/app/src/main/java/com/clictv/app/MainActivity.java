@@ -142,6 +142,7 @@ public class MainActivity extends AppCompatActivity {
         raiz.setBackgroundColor(0xFF000000);
         raiz.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         chip = new PlayerChip(this, raiz);
+        chip.setAoToque(this::acordarControles);
         setContentView(raiz);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true); // players em iframe que dependem de cookie
@@ -332,7 +333,7 @@ public class MainActivity extends AppCompatActivity {
             embed = new WebView(this);
             // Fundo transparente e sem camada extra: na box, fundo opaco faz o Chrome
             // desenhar o vídeo na página (~20fps). Assim ele pode ir para o chip de vídeo.
-            embed.setBackgroundColor(0x00000000);
+            embed.setBackgroundColor(0xFF000000);
             if (ehTv) embed.setLayerType(View.LAYER_TYPE_NONE, null);
             WebSettings s = embed.getSettings();
             s.setJavaScriptEnabled(true);
@@ -382,6 +383,12 @@ public class MainActivity extends AppCompatActivity {
                         embedCarregou = true;
                         hostEmbed = Uri.parse(url).getHost();
                     }
+                    v.evaluateJavascript(
+                            "(function(){var vs=document.querySelectorAll('video');"
+                                    + "for(var i=0;i<vs.length;i++){var e=vs[i];e.play&&e.play().catch(function(){});"
+                                    + "e.style.position='fixed';e.style.left='0';e.style.top='0';e.style.width='100vw';e.style.height='100vh';e.style.zIndex='2147483646';e.style.background='#000';}"
+                                    + "})();",
+                            null);
                 }
             });
             embed.setWebChromeClient(new WebChromeClient() {
@@ -453,6 +460,7 @@ public class MainActivity extends AppCompatActivity {
         atualizarSom();
         embed.loadUrl("about:blank"); // para o som/vídeo
         embed.setVisibility(View.GONE);
+        if (chip != null) chip.fechar();
         canalAoVivo = false;
         raiz.removeCallbacks(esconderControles);
         mostrarBarraCanal(false);
@@ -616,7 +624,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** Mostra Transmitir, Idioma e a barra do canal. Some tudo em 5s sem toque. */
     private void acordarControles() {
-        if (!embedAberto()) return;
+        if (!embedAberto() && !chipAberto()) return;
         boolean estavam = controlesVisiveis;
         controlesVisiveis = true;
         if (botaoTransmitir != null) {
@@ -1061,6 +1069,30 @@ public class MainActivity extends AppCompatActivity {
             if (atual.contains("m3u8") || atual.contains(".mpd")) return;
         }
         fluxoUrl = s;
+        if (playlist && ehTv) oferecerChip(s);
+    }
+
+    /** A página pediu o arquivo do canal. Toca no chip e tira o site da frente. */
+    private void oferecerChip(String url) {
+        runOnUiThread(() -> {
+            if (!ehTv || chip == null || chip.aberto() || !embedAberto()) return;
+            String referer = embed != null ? embed.getUrl() : null;
+            final WebView pagina = embed;
+            chip.tocar(url, canalAoVivo, referer, () -> {
+                if (pagina != null) {
+                    pagina.setVisibility(View.VISIBLE);
+                    pagina.onResume();
+                }
+                acordarControles();
+            }, () -> {
+                if (pagina != null) {
+                    pagina.onPause();
+                    pagina.setVisibility(View.INVISIBLE);
+                }
+                acordarControles();
+            });
+            acordarControles();
+        });
     }
 
     private void ligarBuscaTvs() {
@@ -1636,7 +1668,7 @@ public class MainActivity extends AppCompatActivity {
         if (tecla == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP) {
                 if (telaCheia != null) { sairTelaCheia(); return true; } // primeiro sai da tela cheia do vídeo
-                if (embedAberto()) esconderEmbed();
+        if (embedAberto() || chipAberto()) esconderEmbed();
                 web.evaluateJavascript(
                         "(window.Player&&Player.aberto)?Player.fechar():(window.Nav&&Nav.voltar());", null);
             }
