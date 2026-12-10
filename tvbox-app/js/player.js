@@ -60,7 +60,7 @@ window.Player = (function () {
 
     if (ehHls && window.Hls && Hls.isSupported()) {
       let errosRede = 0, errosMidia = 0;
-      const opcoes = { maxBufferLength: 30, enableWorker: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2 };
+      const opcoes = { maxBufferLength: naTv ? 12 : 30, enableWorker: !naTv, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 };
       // Ao vivo: fica atrás da ponta e nunca corre nem pula para alcançá-la. Esse pulo é o que trava.
       if (aoVivo) {
         opcoes.lowLatencyMode = false;
@@ -319,9 +319,15 @@ window.Player = (function () {
     carregando(false);
     window.AndroidApp.abrirVideoNativo(item.url.trim(), !!aoVivo);
   }
-  // A página do embed entregou um arquivo de vídeo: a box passa a tocar no chip.
-  function modoChip() { modoNativo = true; carregando(false); }
-  function modoChipFalho() { modoNativo = false; }
+  // O chip da box não conseguiu. O canal abre no player da página, em vez de ficar preto.
+  function chipFalhou() {
+    if ($('player').classList.contains('oculto') || !modoNativo) return;
+    const item = lista[indice];
+    modoNativo = false;
+    if (!item || !linkValido(item.url)) return;
+    carregando(true);
+    hls = carregar(video, item.url.trim(), hls);
+  }
   function sairDoEmbed() {
     if (!modoEmbed) return;
     modoEmbed = false;
@@ -733,5 +739,5 @@ window.Player = (function () {
     if (previewEl) { previewEl.pause(); previewEl.removeAttribute('src'); previewEl.load(); previewEl.remove(); previewEl = null; }
   }
 
-  return { espelhar, abrirNoNavegador, embedSemVideo, trocarCanal: trocar, abrir, fechar, modoChip, modoChipFalho, preview, pararPreview, linkValido, idiomas: opcoesIdioma, escolherIdioma, get aberto() { return !$('player').classList.contains('oculto'); } };
+  return { espelhar, abrirNoNavegador, embedSemVideo, trocarCanal: trocar, abrir, fechar, chipFalhou, preview, pararPreview, linkValido, idiomas: opcoesIdioma, escolherIdioma, get aberto() { return !$('player').classList.contains('oculto'); } };
 })();

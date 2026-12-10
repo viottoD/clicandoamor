@@ -1061,30 +1061,6 @@ public class MainActivity extends AppCompatActivity {
             if (atual.contains("m3u8") || atual.contains(".mpd")) return;
         }
         fluxoUrl = s;
-        if (playlist && ehTv) oferecerChip(s);
-    }
-
-    /** A página pediu um vídeo de verdade. Na box, toca no chip em vez de deixar o Chrome desenhar. */
-    private void oferecerChip(String url) {
-        runOnUiThread(() -> {
-            if (!ehTv || chip == null || chip.aberto() || !embedAberto()) return;
-            String referer = embed != null ? embed.getUrl() : null;
-            final WebView pagina = embed;
-            chip.tocar(url, canalAoVivo, referer, () -> {
-                if (pagina != null) {
-                    pagina.setVisibility(View.VISIBLE);
-                    pagina.onResume();
-                }
-                if (web != null) web.evaluateJavascript("window.Player&&Player.modoChipFalho&&Player.modoChipFalho()", null);
-                aviso("O chip não aceitou esse vídeo. Voltando à página.");
-            });
-            if (embed != null) {
-                embed.onPause();
-                embed.setVisibility(View.INVISIBLE);
-            }
-            if (web != null) web.evaluateJavascript("window.Player&&Player.modoChip&&Player.modoChip()", null);
-            web.requestFocus();
-        });
     }
 
     private void ligarBuscaTvs() {
@@ -1569,7 +1545,9 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 if (chip == null) return;
                 canalAoVivo = aoVivo;
-                chip.tocar(url, aoVivo, null, () -> aviso("Não consegui tocar esse vídeo no chip da box."));
+                chip.tocar(url, aoVivo, null, () -> {
+                    if (web != null) web.evaluateJavascript("window.Player&&Player.chipFalhou&&Player.chipFalhou()", null);
+                });
             });
         }
 
