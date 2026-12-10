@@ -350,6 +350,11 @@ window.Player = (function () {
   function tocarEmbed(item) {
     if (hls) { hls.destroy(); hls = null; }
     video.pause(); video.removeAttribute('src'); video.load();
+    if (window.AndroidApp && AndroidApp.abrirChrome && AndroidApp.abrirChrome(item.url.trim())) {
+      App.toast('Abrindo no Chrome…');
+      setTimeout(fechar, 0);
+      return;
+    }
     modoEmbed = true;
     $('player').classList.add('modo-embed');
     video.classList.add('oculto');
