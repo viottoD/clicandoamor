@@ -65,6 +65,14 @@ public final class PlayerChip {
     private final Runnable vigia = () -> {
         if (player != null && player.getPlaybackState() != Player.STATE_READY) desistir();
     };
+    /** Travou no buffer: reconecta o arquivo, sem saltar para a ponta do ao vivo. */
+    private final Runnable folga = () -> {
+        if (player == null || !aoVivo || player.getPlaybackState() != Player.STATE_BUFFERING) return;
+        if (retomadas >= 2) return;
+        retomadas++;
+        player.prepare();
+        player.play();
+    };
 
     public PlayerChip(Activity activity, FrameLayout raiz) {
         this.activity = activity;
@@ -119,14 +127,27 @@ public final class PlayerChip {
                         .setFallbackMaxPlaybackSpeed(1f)
                         .build())
                 .build();
-        player.setMediaItem(new MediaItem.Builder().setUri(Uri.parse(url)).build());
+        MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
+        if (aoVivo) {
+            // Folga de 10s, sem piso mínimo: janela curta não trava e a velocidade não sobe.
+            item.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
+                    .setTargetOffsetMs(10_000)
+                    .setMinPlaybackSpeed(1f)
+                    .setMaxPlaybackSpeed(1f)
+                    .build());
+        }
+        player.setMediaItem(item.build());
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_READY) {
                     fio.removeCallbacks(vigia);
+                    fio.removeCallbacks(folga);
                     retomadas = 0;
                     prontoEm = System.currentTimeMillis();
+                } else if (state == Player.STATE_BUFFERING && prontoEm > 0 && aoVivo) {
+                    fio.removeCallbacks(folga);
+                    fio.postDelayed(folga, 5_000);
                 }
             }
 
@@ -172,9 +193,10 @@ public final class PlayerChip {
         } catch (Exception ignorado) {}
         int espera = 600 * retomadas;
         int marca = ++geracao;
+        boolean atras = code == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW;
         fio.postDelayed(() -> {
             if (player == null || marca != geracao) return;
-            if (aoVivo) player.seekToDefaultPosition();
+            if (atras) player.seekToDefaultPosition();
             player.prepare();
             player.play();
             fio.removeCallbacks(vigia);
@@ -217,6 +239,7 @@ public final class PlayerChip {
     public void fechar() {
         geracao++;
         fio.removeCallbacks(vigia);
+        fio.removeCallbacks(folga);
         querTocar = false;
         aoFalhar = null;
         if (player != null) {

@@ -75,7 +75,7 @@ window.Player = (function () {
         opcoes.lowLatencyMode = false;
         opcoes.liveDurationInfinity = true;
         opcoes.maxLiveSyncPlaybackRate = 1;
-        opcoes.liveSyncDurationCount = 4;
+        opcoes.liveSyncDurationCount = naTv ? 6 : 4;
         opcoes.liveMaxLatencyDurationCount = Infinity;
         opcoes.capLevelOnFPSDrop = true;
       }
