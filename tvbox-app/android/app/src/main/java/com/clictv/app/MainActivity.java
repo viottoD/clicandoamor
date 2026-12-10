@@ -1568,29 +1568,12 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        /** Abre a página do vídeo no Chrome. Se o Chrome não estiver instalado, usa o navegador padrão. */
+        /** Não sai do app. A página do vídeo fica no player de dentro. */
         @JavascriptInterface
         public boolean abrirChrome(String url) {
             if (url == null || !url.startsWith("http")) return false;
-            String[] pacotes = {"com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.google.android.apps.chrome"};
-            for (String pacote : pacotes) {
-                try {
-                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                    i.setPackage(pacote);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                    return true;
-                } catch (Exception e) { /* este Chrome não está instalado */ }
-            }
-            try {
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                i.addCategory(Intent.CATEGORY_BROWSABLE);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(i);
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
+            runOnUiThread(() -> mostrarEmbed(url));
+            return false;
         }
 
         /** Toca uma página de player embed numa tela de navegador dentro do app. */
