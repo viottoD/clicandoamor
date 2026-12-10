@@ -10,22 +10,26 @@ import android.widget.FrameLayout;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
-import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.ui.PlayerView;
 
+import java.net.UnknownHostException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.OkHttpClient;
 
 /**
- * O mesmo caminho do player da box que não trava: o vídeo vai para o chip
- * (MediaCodec), numa superfície própria, e não é desenhado pelo Chrome.
- * Se o aparelho não aguenta um quadro, ele descarta. Não acelera para o ao vivo.
- * Se não começar, devolve o canal para o player da página.
+ * Vídeo no chip (MediaCodec), numa superfície própria. Na box não passa de 720p,
+ * descarta atraso em vez de travar e não corre para o ao vivo. O nome do canal
+ * sai do cache de DNS, não do roteador. Se cair, tenta de novo com folga.
  */
 public final class PlayerChip {
     private static final int ESPERA_MS = 18_000;
@@ -33,12 +37,31 @@ public final class PlayerChip {
     private final Activity activity;
     private final FrameLayout raiz;
     private final Handler fio = new Handler(Looper.getMainLooper());
+    private final OkHttpClient http = new OkHttpClient.Builder()
+            .dns(host -> {
+                try {
+                    return ProxyDns.resolver(host);
+                } catch (UnknownHostException e) {
+                    throw e;
+                } catch (Exception e) {
+                    UnknownHostException falha = new UnknownHostException(host);
+                    falha.initCause(e);
+                    throw falha;
+                }
+            })
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build();
     private PlayerView tela;
     private ExoPlayer player;
+    private String url;
     private boolean aoVivo;
     private boolean querTocar;
     private Runnable aoFalhar;
     private int retomadas;
+    private int geracao;
+    private long prontoEm;
     private final Runnable vigia = () -> {
         if (player != null && player.getPlaybackState() != Player.STATE_READY) desistir();
     };
@@ -62,27 +85,34 @@ public final class PlayerChip {
             return;
         }
         fechar();
+        this.url = url;
         this.aoVivo = aoVivo;
         this.aoFalhar = aoFalhar;
         this.retomadas = 0;
+        this.prontoEm = 0;
 
         Map<String, String> cabecalhos = new HashMap<>();
         if (referer != null && referer.startsWith("http")) cabecalhos.put("Referer", referer);
-        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+        OkHttpDataSource.Factory fonte = new OkHttpDataSource.Factory(http)
                 .setUserAgent("Mozilla/5.0 (Linux; Android 10; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(15_000)
-                .setReadTimeoutMs(20_000)
                 .setDefaultRequestProperties(cabecalhos);
-        // Começa rápido e não enche a memória da box. Buffer grande derruba o quadro.
+        // Pouco buffer: a box começa rápido e não enche a memória.
         DefaultLoadControl buffer = new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(2_000, 8_000, 400, 1_000)
+                .setBufferDurationsMs(1_500, 6_000, 300, 800)
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build();
         DefaultRenderersFactory chips = new DefaultRenderersFactory(activity)
-                .setEnableDecoderFallback(true);
+                .setEnableDecoderFallback(true)
+                .setAllowedVideoJoiningTimeMs(0);
+        // 1080p na box cai para uns 20 fps. Acima de 720p só se não houver outra faixa.
+        DefaultTrackSelector faixas = new DefaultTrackSelector(activity);
+        faixas.setParameters(faixas.buildUponParameters()
+                .setMaxVideoSize(1280, 720)
+                .setMaxVideoBitrate(2_800_000)
+                .setExceedVideoConstraintsIfNecessary(true));
         player = new ExoPlayer.Builder(activity, chips)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(activity).setDataSourceFactory(http))
+                .setTrackSelector(faixas)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(activity).setDataSourceFactory(fonte))
                 .setLoadControl(buffer)
                 .setLivePlaybackSpeedControl(new DefaultLivePlaybackSpeedControl.Builder()
                         .setFallbackMinPlaybackSpeed(1f)
@@ -93,7 +123,11 @@ public final class PlayerChip {
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_READY) fio.removeCallbacks(vigia);
+                if (state == Player.STATE_READY) {
+                    fio.removeCallbacks(vigia);
+                    retomadas = 0;
+                    prontoEm = System.currentTimeMillis();
+                }
             }
 
             @Override
@@ -116,24 +150,36 @@ public final class PlayerChip {
         fio.postDelayed(vigia, ESPERA_MS);
     }
 
-    /** Caiu da janela ao vivo ou a rede piscou: volta uma vez para o ponto seguro, sem ficar perseguindo. */
+    /** Caiu a rede ou a janela ao vivo: espera um pouco e tenta de novo, sem correr para a ponta. */
     private void retomar(PlaybackException error) {
         if (player == null) return;
         int code = error.errorCode;
-        boolean daParaVoltar = code == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+        boolean rede = code == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
                 || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
                 || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                || code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                || code == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
                 || code == PlaybackException.ERROR_CODE_TIMEOUT;
-        if (daParaVoltar && retomadas < 2) {
-            retomadas++;
-            player.seekToDefaultPosition();
+        boolean instavel = prontoEm > 0 && System.currentTimeMillis() - prontoEm < 4000;
+        if (!rede || retomadas >= 4 || (instavel && retomadas >= 2)) {
+            desistir();
+            return;
+        }
+        retomadas++;
+        try {
+            String host = Uri.parse(url).getHost();
+            ProxyDns.esquecer(host);
+        } catch (Exception ignorado) {}
+        int espera = 600 * retomadas;
+        int marca = ++geracao;
+        fio.postDelayed(() -> {
+            if (player == null || marca != geracao) return;
+            if (aoVivo) player.seekToDefaultPosition();
             player.prepare();
             player.play();
             fio.removeCallbacks(vigia);
             fio.postDelayed(vigia, ESPERA_MS);
-            return;
-        }
-        desistir();
+        }, espera);
     }
 
     private void desistir() {
@@ -169,6 +215,7 @@ public final class PlayerChip {
     }
 
     public void fechar() {
+        geracao++;
         fio.removeCallbacks(vigia);
         querTocar = false;
         aoFalhar = null;

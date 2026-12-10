@@ -60,7 +60,16 @@ window.Player = (function () {
 
     if (ehHls && window.Hls && Hls.isSupported()) {
       let errosRede = 0, errosMidia = 0;
-      const opcoes = { maxBufferLength: naTv ? 12 : 30, enableWorker: !naTv, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 };
+      const opcoes = {
+        maxBufferLength: naTv ? 8 : 30,
+        maxMaxBufferLength: naTv ? 12 : 60,
+        enableWorker: !naTv,
+        manifestLoadingMaxRetry: 4,
+        levelLoadingMaxRetry: 4,
+        fragLoadingMaxRetry: 4,
+        manifestLoadingRetryDelay: 800,
+        fragLoadingRetryDelay: 800
+      };
       // Ao vivo: fica atrás da ponta e nunca corre nem pula para alcançá-la. Esse pulo é o que trava.
       if (aoVivo) {
         opcoes.lowLatencyMode = false;
@@ -90,7 +99,7 @@ window.Player = (function () {
       novo.on(Hls.Events.ERROR, (_, d) => {
         if (!d.fatal || acabou || !novo) return;
         if (d.type === Hls.ErrorTypes.MEDIA_ERROR && ++errosMidia <= 1) { novo.recoverMediaError(); return; }
-        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && ++errosRede <= 2 && d.details !== 'manifestLoadError') {
+        if (d.type === Hls.ErrorTypes.NETWORK_ERROR && ++errosRede <= 4 && d.details !== 'manifestLoadError') {
           const t = el.currentTime;
           // Continua de onde parou. startLoad() sem posição joga o canal de volta na ponta e trava.
           if (aoVivo && isFinite(t) && t > 1) novo.startLoad(t);

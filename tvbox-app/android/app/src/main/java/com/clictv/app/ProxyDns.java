@@ -219,7 +219,11 @@ public final class ProxyDns {
                 try { s.close(); } catch (Exception ignorado) {}
             }
         }
-        if (ultimo != null) throw ultimo;
+        if (ultimo != null) {
+            esquecer(host);
+            throw ultimo;
+        }
+        esquecer(host);
         throw new java.net.UnknownHostException(host);
     }
 
@@ -261,6 +265,14 @@ public final class ProxyDns {
         } finally {
             try { para.shutdownOutput(); } catch (Exception ignorado) {}
         }
+    }
+
+    /** O IP guardado não abriu. A próxima tentativa pergunta o DNS de novo. */
+    static void esquecer(String host) {
+        if (host == null) return;
+        String nome = host.trim().toLowerCase();
+        if (nome.startsWith("[") && nome.endsWith("]") && nome.length() > 2) nome = nome.substring(1, nome.length() - 1);
+        cache.remove(nome);
     }
 
     /** Nomes resolvidos sem o DNS do roteador. */
