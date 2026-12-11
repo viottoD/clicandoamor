@@ -1,0 +1,57 @@
+{
+  "name": "cronos-planner",
+  "productName": "Cronos",
+  "version": "1.0.0",
+  "description": "Cronogramas de projetos e paradas: Gantt, caminho crítico e recursos.",
+  "main": "main.js",
+  "author": "Cronos",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.cronos.planner",
+    "productName": "Cronos",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "fileAssociations": [
+      {
+        "ext": "cronos",
+        "name": "Projeto Cronos",
+        "description": "Projeto do Cronos"
+      }
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cronos",
+      "artifactName": "Cronos-Instalador.${ext}"
+    },
+    "portable": {
+      "artifactName": "Cronos-Portatil.${ext}"
+    }
+  }
+}

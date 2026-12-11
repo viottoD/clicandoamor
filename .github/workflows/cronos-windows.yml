@@ -1,0 +1,82 @@
+# Gera o instalador do Cronos para Windows sempre que algo muda na pasta cronos-desktop.
+# Os arquivos ficam em Releases: uma versão numerada e a "cronos-ultima" (link fixo).
+name: Gerar instalador do Cronos (Windows)
+
+on:
+  push:
+    paths:
+      - 'cronos-desktop/**'
+      - '.github/workflows/cronos-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: cronos-desktop
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cronos-desktop/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Definir a versão
+        shell: bash
+        run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+
+      - name: Gerar instalador e versão portátil
+        run: npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Guardar nesta execução
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cronos-Windows
+          path: |
+            cronos-desktop/dist/Cronos-Instalador.exe
+            cronos-desktop/dist/Cronos-Portatil.exe
+
+      - name: Publicar versão numerada
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cronos-v1.0.${{ github.run_number }}
+          name: Cronos 1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          body: |
+            Cronos para Windows — cronogramas de projetos e paradas.
+            - Cronos-Instalador.exe: instala com atalho na Área de Trabalho.
+            - Cronos-Portatil.exe: abre direto, sem instalar.
+            Se o Windows avisar, clique em "Mais informações" e depois em "Executar assim mesmo".
+          files: |
+            cronos-desktop/dist/Cronos-Instalador.exe
+            cronos-desktop/dist/Cronos-Portatil.exe
+
+      - name: Atualizar o link fixo (cronos-ultima)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cronos-ultima
+          name: Cronos — versão mais nova
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          body: |
+            Sempre a versão mais nova do Cronos para Windows (1.0.${{ github.run_number }}).
+            Instalador: https://github.com/${{ github.repository }}/releases/download/cronos-ultima/Cronos-Instalador.exe
+            Portátil: https://github.com/${{ github.repository }}/releases/download/cronos-ultima/Cronos-Portatil.exe
+            Se o Windows avisar, clique em "Mais informações" e depois em "Executar assim mesmo".
+          files: |
+            cronos-desktop/dist/Cronos-Instalador.exe
+            cronos-desktop/dist/Cronos-Portatil.exe
