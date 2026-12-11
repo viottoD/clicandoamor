@@ -37,6 +37,9 @@
     async pendingFile() { return null; },
     setTheme() {},
     onFileOpened() {},
+    async checkUpdate() { return { status: 'dev' }; },
+    async installUpdate() { return false; },
+    onUpdate() {},
   };
 
   const electron = api && {
@@ -53,6 +56,9 @@
     pendingFile: () => api.pendingFile(),
     setTheme: (t) => api.setTheme(t),
     onFileOpened: (cb) => api.onFileOpened(cb),
+    checkUpdate: () => api.checkUpdate(),
+    installUpdate: () => api.installUpdate(),
+    onUpdate: (cb) => api.onUpdate(cb),
   };
 
   C.store = electron || browser;

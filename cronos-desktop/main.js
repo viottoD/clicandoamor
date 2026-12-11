@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -12,6 +12,71 @@ app.commandLine.appendSwitch('lang', 'pt-BR');
 
 let win = null;
 let pendingFile = null;
+
+// ---------- Atualização automática ----------
+const UPDATE_URL = 'https://github.com/viottoD/clicandoamor/releases/download/cronos-ultima';
+const RELEASE_PAGE = 'https://github.com/viottoD/clicandoamor/releases/tag/cronos-ultima';
+const isPortable = !!process.env.PORTABLE_EXECUTABLE_DIR;
+let updater = null;
+let updateInfo = null;
+
+const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+const newer = (a, b) => {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
+  return false;
+};
+
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  if (!isPortable) {
+    updater = require('electron-updater').autoUpdater;
+    updater.autoDownload = false;
+    updater.autoInstallOnAppQuit = true;
+    updater.on('download-progress', (p) => send('update:progress', Math.round(p.percent || 0)));
+    updater.on('update-downloaded', () => {
+      send('update:ready');
+      setTimeout(() => updater.quitAndInstall(true, true), 1800);
+    });
+    updater.on('error', (e) => send('update:error', String((e && e.message) || e)));
+  }
+  setTimeout(() => checkUpdates(false), 4000);
+  setInterval(() => checkUpdates(false), 30 * 60 * 1000);
+}
+
+async function checkUpdates(manual) {
+  if (!app.isPackaged) return { status: 'dev' };
+  try {
+    let version = null;
+    if (updater) {
+      const r = await updater.checkForUpdates();
+      version = r && r.updateInfo ? r.updateInfo.version : null;
+    } else {
+      const res = await net.fetch(UPDATE_URL + '/latest.yml', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const m = (await res.text()).match(/^version:\s*['"]?([\d.]+)/m);
+      version = m ? m[1] : null;
+    }
+    if (version && newer(version, app.getVersion())) {
+      updateInfo = { version, portable: !updater };
+      send('update:available', updateInfo);
+      return { status: 'available', ...updateInfo };
+    }
+    return { status: 'none', version: app.getVersion() };
+  } catch (e) {
+    if (manual) return { status: 'error', message: String((e && e.message) || e) };
+    return { status: 'error' };
+  }
+}
+
+ipcMain.handle('update:check', () => checkUpdates(true));
+ipcMain.handle('update:install', async () => {
+  if (!updateInfo) return false;
+  if (!updater) { shell.openExternal(RELEASE_PAGE); return true; }
+  updater.downloadUpdate().catch((e) => send('update:error', String((e && e.message) || e)));
+  return true;
+});
 
 const THEMES = {
   dark: { color: '#00000000', symbolColor: '#c9cdd6', height: 40 },
@@ -89,6 +154,7 @@ if (!gotLock) {
     }
     pendingFile = fileFromArgv(process.argv);
     createWindow();
+    setupUpdates();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
 

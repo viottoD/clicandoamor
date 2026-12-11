@@ -13,6 +13,13 @@ Gráfico de Gantt, caminho crítico, linha de base, recursos e painel de acompan
 
 Prefere não instalar? Baixe **`Cronos-Portatil.exe`**: ele abre direto, sem instalação.
 
+### Atualizações
+
+O programa instalado procura versão nova ao abrir e a cada 30 minutos. Quando existe, aparece
+**"Nova versão disponível"** na barra lateral: um clique em **Atualizar agora** baixa, instala e
+reabre o Cronos já atualizado, sem perder os projetos. Também dá para procurar manualmente em
+**ⓘ (Ajuda) → Procurar atualizações**. Na versão portátil o botão abre a página de download.
+
 Link direto do instalador mais novo:
 https://github.com/viottoD/clicandoamor/releases/download/cronos-ultima/Cronos-Instalador.exe
 

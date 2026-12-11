@@ -1,9 +1,12 @@
 # Gera o instalador do Cronos para Windows sempre que algo muda na pasta cronos-desktop.
 # Os arquivos ficam em Releases: uma versão numerada e a "cronos-ultima" (link fixo).
+# O programa instalado lê o latest.yml da "cronos-ultima" para avisar que há versão nova.
 name: Gerar instalador do Cronos (Windows)
 
 on:
   push:
+    branches:
+      - main
     paths:
       - 'cronos-desktop/**'
       - '.github/workflows/cronos-windows.yml'
@@ -48,6 +51,7 @@ jobs:
           path: |
             cronos-desktop/dist/Cronos-Instalador.exe
             cronos-desktop/dist/Cronos-Portatil.exe
+            cronos-desktop/dist/latest.yml
 
       - name: Publicar versão numerada
         uses: softprops/action-gh-release@v2
@@ -79,4 +83,6 @@ jobs:
             Se o Windows avisar, clique em "Mais informações" e depois em "Executar assim mesmo".
           files: |
             cronos-desktop/dist/Cronos-Instalador.exe
+            cronos-desktop/dist/Cronos-Instalador.exe.blockmap
             cronos-desktop/dist/Cronos-Portatil.exe
+            cronos-desktop/dist/latest.yml

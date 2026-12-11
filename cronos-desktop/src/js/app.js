@@ -148,6 +148,7 @@
         <button class="ib" data-new title="Novo projeto (Ctrl+N)">${C.icon('plus', 17)}</button>
       </div>
       <div class="sb-list">${group('projeto', 'Projetos', 'briefcase')}${group('parada', 'Paradas', 'wrench')}${!items.length ? `<div class="sb-empty">${q ? 'Nada encontrado.' : 'Nenhum projeto ainda.'}</div>` : ''}</div>
+      ${updateCard()}
       <div class="sb-foot">
         <button class="sb-btn" data-import>${C.icon('upload', 15)}Importar</button>
         ${C.store.electron ? `<button class="ib" data-folder title="Abrir a pasta onde os projetos ficam salvos">${C.icon('folder', 16)}</button>` : ''}
@@ -167,6 +168,8 @@
     sb.querySelector('[data-import]').onclick = () => C.importFile();
     sb.querySelector('[data-theme]').onclick = () => { C.setTheme(S.theme === 'light' ? 'dark' : 'light'); C.renderAll(); };
     sb.querySelector('[data-help]').onclick = () => C.helpDialog();
+    const up = sb.querySelector('[data-update]');
+    if (up) up.onclick = () => C.installUpdate();
     const f = sb.querySelector('[data-folder]');
     if (f) f.onclick = () => C.store.openDataDir();
   };
@@ -748,9 +751,40 @@
         </div>
       </div>
       <p class="muted small">Cronos ${C.esc(info.version)} · projetos salvos em ${C.esc(info.dataDir)}</p>`,
-      actions: [{ label: 'Fechar', kind: 'primary' }],
+      actions: [{ label: 'Procurar atualizações', left: true, onClick: () => { C.checkUpdate(); } }, { label: 'Fechar', kind: 'primary' }],
     });
   };
+
+  // ---------- Atualização ----------
+  S.update = null; // { state: 'available'|'downloading'|'ready'|'error', version, portable, pct }
+  function updateCard() {
+    const u = S.update;
+    if (!u) return '';
+    if (u.state === 'downloading') return `<div class="upd"><div class="upd-t">${C.icon('download', 15)}Baixando a versão ${C.esc(u.version)}…</div><div class="upd-bar"><i style="width:${u.pct || 0}%"></i></div><small>${u.pct || 0}%</small></div>`;
+    if (u.state === 'ready') return `<div class="upd"><div class="upd-t">${C.icon('check', 15)}Instalando…</div><small>O Cronos vai fechar e abrir de novo já atualizado.</small></div>`;
+    return `<div class="upd"><div class="upd-t">${C.icon('bolt', 15)}Nova versão disponível</div><small>Versão ${C.esc(u.version)}${u.state === 'error' ? ' · a última tentativa falhou' : ''}</small>
+      <button class="btn primary sm" data-update>${u.portable ? 'Baixar a nova versão' : u.state === 'error' ? 'Tentar de novo' : 'Atualizar agora'}</button></div>`;
+  }
+  C.installUpdate = async () => {
+    if (!S.update) return;
+    if (!S.update.portable) { S.update.state = 'downloading'; S.update.pct = 0; C.renderSidebar(); }
+    await C.store.installUpdate();
+  };
+  C.checkUpdate = async () => {
+    const r = await C.store.checkUpdate();
+    if (r.status === 'available') C.toast(`Versão ${r.version} disponível. Clique em "Atualizar agora" na barra lateral.`, 'ok');
+    else if (r.status === 'none') C.toast('Você já está na versão mais nova.', 'ok');
+    else if (r.status === 'dev') C.toast('Atualizações só funcionam no programa instalado.', 'info');
+    else C.toast('Não foi possível procurar atualizações. Verifique a internet.', 'error');
+  };
+  C.store.onUpdate((kind, data) => {
+    if (kind === 'available') { if (!S.update || S.update.state !== 'downloading') { S.update = { state: 'available', ...data }; C.toast(`Nova versão ${data.version} do Cronos disponível.`, 'ok', 6000); } }
+    else if (kind === 'progress' && S.update) { S.update.state = 'downloading'; S.update.pct = data; }
+    else if (kind === 'ready' && S.update) S.update.state = 'ready';
+    else if (kind === 'error' && S.update && S.update.state === 'downloading') { S.update.state = 'error'; C.toast('A atualização falhou: ' + data, 'error', 6000); }
+    else return;
+    C.renderSidebar();
+  });
 
   // ---------- Teclado ----------
   document.addEventListener('keydown', (e) => {

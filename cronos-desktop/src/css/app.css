@@ -195,6 +195,12 @@ body.moving, body.moving * { cursor: grabbing !important; }
 .sb-pb { height: 3px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-top: 2px; }
 .sb-pb i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .sb-empty { padding: 30px 10px; text-align: center; color: var(--muted); }
+.upd { margin: 0 10px 10px; padding: 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); display: flex; flex-direction: column; gap: 6px; }
+.upd-t { display: flex; align-items: center; gap: 7px; font-weight: 650; color: var(--accent); }
+.upd small { color: var(--text-2); font-size: 12px; }
+.upd .btn { align-self: flex-start; margin-top: 4px; }
+.upd-bar { height: 6px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.upd-bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
 .sb-foot { display: flex; align-items: center; gap: 4px; padding: 10px; border-top: 1px solid var(--border); }
 .sb-btn { flex: 1; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--text-2); font-weight: 550; }
 .sb-btn:hover { background: var(--surface-3); color: var(--text); }
