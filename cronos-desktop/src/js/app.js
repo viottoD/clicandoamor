@@ -148,10 +148,11 @@
         <button class="ib" data-new title="Novo projeto (Ctrl+N)">${C.icon('plus', 17)}</button>
       </div>
       <div class="sb-list">${group('projeto', 'Projetos', 'briefcase')}${group('parada', 'Paradas', 'wrench')}${!items.length ? `<div class="sb-empty">${q ? 'Nada encontrado.' : 'Nenhum projeto ainda.'}</div>` : ''}</div>
-      ${updateCard()}
+      ${folderCard()}${updateCard()}
       <div class="sb-foot">
         <button class="sb-btn" data-import>${C.icon('upload', 15)}Importar</button>
-        ${C.store.electron ? `<button class="ib" data-folder title="Abrir a pasta onde os projetos ficam salvos">${C.icon('folder', 16)}</button>` : ''}
+        <button class="ib" data-folder title="Pasta dos projetos">${C.icon('folder', 16)}</button>
+        ${C.store.web ? `<button class="ib" data-winapp title="Baixar o Cronos para Windows">${C.icon('download', 16)}</button>` : ''}
         <button class="ib" data-theme title="Tema claro/escuro">${C.icon(S.theme === 'light' ? 'moon' : 'sun', 16)}</button>
         <button class="ib" data-help title="Atalhos e ajuda (F1)">${C.icon('info', 16)}</button>
       </div>`;
@@ -171,7 +172,14 @@
     const up = sb.querySelector('[data-update]');
     if (up) up.onclick = () => C.installUpdate();
     const f = sb.querySelector('[data-folder]');
-    if (f) f.onclick = () => C.store.openDataDir();
+    if (f) f.onclick = (e) => folderMenu(e.currentTarget);
+    const wa = sb.querySelector('[data-winapp]');
+    if (wa) wa.onclick = () => window.open(WIN_APP, '_blank');
+    sb.querySelectorAll('[data-choose]').forEach((b) => { b.onclick = () => C.changeFolder(); });
+    const gr = sb.querySelector('[data-grant]');
+    if (gr) gr.onclick = () => C.grantFolder();
+    const dm = sb.querySelector('[data-dismiss]');
+    if (dm) dm.onclick = () => { localStorage.setItem('cronos.noFsTip', '1'); C.renderSidebar(); };
   };
 
   C.renderHeader = () => {
@@ -245,6 +253,14 @@
 
   C.renderView = () => {
     const root = C.$('#view');
+    const fst = C.store.folder ? C.store.folder() : {};
+    if (!S.project && fst.name && !fst.ok) {
+      root.innerHTML = `<div class="welcome"><img src="img/logo.svg" alt=""><h2>Reabrir seus projetos</h2><p>Os projetos estão na pasta <b>${C.esc(fst.name)}</b>. O navegador pede sua permissão para usá-la de novo.</p>
+        <div class="wl-a"><button class="btn primary" data-grant2>${C.icon('folder', 15)}Permitir acesso à pasta</button><button class="btn" data-choose2>Escolher outra pasta</button></div></div>`;
+      root.querySelector('[data-grant2]').onclick = () => C.grantFolder();
+      root.querySelector('[data-choose2]').onclick = () => C.changeFolder();
+      return;
+    }
     if (!S.project) {
       root.innerHTML = `<div class="welcome"><img src="img/logo.svg" alt=""><h2>Bem-vindo ao Cronos</h2><p>Monte cronogramas de projetos e paradas com Gantt, caminho crítico e recursos.</p>
         <div class="wl-a"><button class="btn primary" data-new>${C.icon('plus', 15)}Novo projeto</button><button class="btn" data-import>${C.icon('upload', 15)}Importar do MS Project</button></div></div>`;
@@ -751,8 +767,61 @@
         </div>
       </div>
       <p class="muted small">Cronos ${C.esc(info.version)} · projetos salvos em ${C.esc(info.dataDir)}</p>`,
-      actions: [{ label: 'Procurar atualizações', left: true, onClick: () => { C.checkUpdate(); } }, { label: 'Fechar', kind: 'primary' }],
+      actions: [
+        ...(C.store.folder && C.store.folder().supported ? [{ label: 'Trocar pasta', left: true, onClick: () => { C.changeFolder(); } }] : []),
+        { label: 'Procurar atualizações', left: !(C.store.folder && C.store.folder().supported), onClick: () => { C.checkUpdate(); } },
+        { label: 'Fechar', kind: 'primary' },
+      ],
     });
+  };
+
+  // ---------- Pasta dos projetos ----------
+  const WIN_APP = 'https://github.com/viottoD/clicandoamor/releases/tag/cronos-ultima';
+  function folderCard() {
+    const st = C.store.folder ? C.store.folder() : null;
+    if (!st || C.store.electron) return '';
+    if (st.name && !st.ok) {
+      return `<div class="upd"><div class="upd-t">${C.icon('folder', 15)}Reabrir a pasta</div><small>O navegador pede sua permissão para usar a pasta <b>${C.esc(st.name)}</b> de novo.</small><button class="btn primary sm" data-grant>Permitir acesso</button></div>`;
+    }
+    if (!st.name && st.supported) {
+      return `<div class="upd"><div class="upd-t">${C.icon('folder', 15)}Escolha onde salvar</div><small>Hoje os projetos ficam só neste navegador. Escolha uma pasta do computador para guardá-los como arquivos.</small><button class="btn primary sm" data-choose>Escolher pasta</button></div>`;
+    }
+    if (!st.supported && !localStorage.getItem('cronos.noFsTip')) {
+      return `<div class="upd"><div class="upd-t">${C.icon('info', 15)}Projetos neste navegador</div><small>Para salvar numa pasta do computador, abra no Chrome ou no Edge, ou use o app para Windows.</small><button class="btn sm" data-dismiss>Entendi</button></div>`;
+    }
+    return '';
+  }
+
+  function folderMenu(anchor) {
+    const st = C.store.folder ? C.store.folder() : { supported: false };
+    const r = anchor.getBoundingClientRect();
+    const items = [];
+    items.push({ label: st.name ? `Pasta: ${st.name}` : 'Salvando neste navegador', icon: 'folder', disabled: true, onClick() {} });
+    if (C.store.electron) items.push({ label: 'Abrir a pasta', icon: 'folder', onClick: () => C.store.openDataDir() });
+    if (st.supported) items.push({ label: st.name ? 'Trocar a pasta dos projetos…' : 'Escolher a pasta dos projetos…', icon: 'sliders', onClick: () => C.changeFolder() });
+    else items.push({ label: 'Use Chrome ou Edge para escolher pasta', icon: 'info', disabled: true, onClick() {} });
+    C.menu(r.left, r.top - 8 - 36 * items.length, items);
+  }
+
+  async function reloadList(keepId) {
+    S.list = await C.store.list();
+    const id = keepId && S.list.some((p) => p.id === keepId) ? keepId : (S.list[0] || {}).id;
+    S.project = null;
+    if (id) await C.openProject(id); else C.renderAll();
+  }
+
+  C.changeFolder = async () => {
+    const keep = S.project ? S.project.id : null;
+    if (S.project) await C.store.save(S.project);
+    const name = await C.store.chooseFolder();
+    if (!name) return;
+    await reloadList(keep);
+    C.toast(`Os projetos agora são salvos em ${name}.`, 'ok', 5000);
+  };
+
+  C.grantFolder = async () => {
+    if (!(await C.store.grant())) { C.toast('Sem permissão, não dá para abrir os projetos da pasta.', 'warn'); return; }
+    await reloadList(localStorage.getItem('cronos.last'));
   };
 
   // ---------- Atualização ----------
@@ -775,6 +844,7 @@
     if (r.status === 'available') C.toast(`Versão ${r.version} disponível. Clique em "Atualizar agora" na barra lateral.`, 'ok');
     else if (r.status === 'none') C.toast('Você já está na versão mais nova.', 'ok');
     else if (r.status === 'dev') C.toast('Atualizações só funcionam no programa instalado.', 'info');
+    else if (r.status === 'web') C.toast('A versão web já abre sempre na versão mais nova.', 'ok');
     else C.toast('Não foi possível procurar atualizações. Verifique a internet.', 'error');
   };
   C.store.onUpdate((kind, data) => {
@@ -820,8 +890,11 @@
     document.body.classList.add('platform-' + (navigator.userAgent.includes('Mac') ? 'mac' : navigator.userAgent.includes('Windows') ? 'win' : 'linux'));
     if (!C.store.electron) document.body.classList.add('web');
     C.setTheme(S.theme);
+    if (C.store.init) await C.store.init();
     S.list = await C.store.list();
-    if (!S.list.length && !localStorage.getItem('cronos.seeded')) {
+    const fst = C.store.folder ? C.store.folder() : {};
+    const waiting = fst.name && !fst.ok;
+    if (!S.list.length && !waiting && !localStorage.getItem('cronos.seeded')) {
       localStorage.setItem('cronos.seeded', '1');
       await addProject(C.sampleProject(), false);
       await addProject(C.sampleShutdown(), false);
@@ -829,6 +902,7 @@
     const last = localStorage.getItem('cronos.last');
     const first = S.list.find((p) => p.id === last) || S.list.find((p) => p.kind === 'parada') || S.list[0];
     if (first) await C.openProject(first.id); else C.renderAll();
+    if (waiting) C.toast(`Clique em "Permitir acesso" para abrir os projetos da pasta ${fst.name}.`, 'info', 6000);
     const pending = await C.store.pendingFile();
     if (pending) await C.importFile(pending);
     C.store.onFileOpened((p) => C.importFile(p));

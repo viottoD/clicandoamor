@@ -38,7 +38,18 @@ https://github.com/viottoD/clicandoamor/releases/download/cronos-ultima/Cronos-I
 - **Importar**: arquivos `.cronos` e **XML do MS Project** (no MS Project: *Arquivo → Salvar como → XML*).
 - Salvamento automático, desfazer/refazer, tema claro e escuro.
 
-Os projetos ficam em **Documentos\Cronos\projetos** (um arquivo por projeto).
+## Onde os projetos ficam salvos
+
+Cada projeto é um arquivo `.cronos` com o nome do projeto. A pasta padrão é **Documentos\Cronos\projetos**,
+mas dá para escolher outra no botão de **pasta** (rodapé da barra lateral) → **Trocar a pasta dos projetos…**.
+Pode ser uma pasta do OneDrive, Google Drive ou da rede. Ao trocar, os projetos atuais são copiados para a pasta nova.
+Projetos excluídos vão para a subpasta `lixeira`.
+
+## Versão web (sem instalar)
+
+A mesma tela roda no navegador. No **Chrome ou Edge**, ela pede para escolher uma pasta do computador e salva
+os projetos lá como arquivos `.cronos`, iguais aos do programa instalado. Em outros navegadores, os projetos
+ficam guardados no próprio navegador; use **Exportar → Arquivo Cronos** para ter uma cópia.
 
 ## Atalhos
 

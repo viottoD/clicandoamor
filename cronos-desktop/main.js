@@ -3,12 +3,46 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu, net } = require('elect
 const path = require('path');
 const fs = require('fs');
 
-const dataDir = () => path.join(app.getPath('documents'), 'Cronos');
-const projDir = () => path.join(dataDir(), 'projetos');
-const trashDir = () => path.join(dataDir(), 'lixeira');
 const safeId = (id) => String(id).replace(/[^a-zA-Z0-9_-]/g, '');
+const safeName = (n) => String(n || 'Projeto').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 70) || 'Projeto';
 
-app.commandLine.appendSwitch('lang', 'pt-BR');
+// Pasta dos projetos: escolhida pela pessoa (guardada em config.json) ou Documentos\Cronos\projetos
+let cfg = null;
+const cfgFile = () => path.join(app.getPath('userData'), 'config.json');
+function loadCfg() {
+  if (cfg) return cfg;
+  try { cfg = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { cfg = {}; }
+  return cfg;
+}
+function saveCfg() {
+  fs.mkdirSync(path.dirname(cfgFile()), { recursive: true });
+  fs.writeFileSync(cfgFile(), JSON.stringify(cfg, null, 1));
+}
+const defaultDir = () => path.join(app.getPath('documents'), 'Cronos', 'projetos');
+const projDir = () => loadCfg().projDir || defaultDir();
+const trashDir = () => path.join(projDir(), 'lixeira');
+const fileOf = new Map(); // id do projeto -> nome do arquivo na pasta
+const fileNameFor = (p) => `${safeName(p.name)} [${safeId(p.id)}].cronos`;
+
+function ensureDirs() {
+  fs.mkdirSync(projDir(), { recursive: true });
+}
+
+function scanProjects() {
+  ensureDirs();
+  fileOf.clear();
+  const out = [];
+  for (const f of fs.readdirSync(projDir())) {
+    if (!f.toLowerCase().endsWith('.cronos')) continue;
+    try {
+      const p = JSON.parse(fs.readFileSync(path.join(projDir(), f), 'utf8'));
+      if (!p || !p.id || fileOf.has(p.id)) continue;
+      fileOf.set(p.id, f);
+      out.push({ id: p.id, name: p.name, kind: p.kind, start: p.start, updated: p.updated, summary: p.summary || null });
+    } catch { /* arquivo corrompido: ignora */ }
+  }
+  return out;
+}
 
 let win = null;
 let pendingFile = null;
@@ -83,10 +117,6 @@ const THEMES = {
   light: { color: '#00000000', symbolColor: '#3b4150', height: 40 },
 };
 
-function ensureDirs() {
-  fs.mkdirSync(projDir(), { recursive: true });
-  fs.mkdirSync(trashDir(), { recursive: true });
-}
 
 function fileFromArgv(argv) {
   return argv.find((a) => /\.(cronos|xml|json)$/i.test(a) && fs.existsSync(a)) || null;
@@ -162,7 +192,7 @@ if (!gotLock) {
 }
 
 // ---------- IPC ----------
-ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: dataDir(), platform: process.platform }));
+ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataDir: projDir(), platform: process.platform }));
 
 ipcMain.handle('app:pendingFile', () => {
   if (!pendingFile) return null;
@@ -177,38 +207,68 @@ ipcMain.handle('app:theme', (_e, theme) => {
   if (win) win.setBackgroundColor(theme === 'light' ? '#f5f6f8' : '#0e1014');
 });
 
-ipcMain.handle('app:openDataDir', () => shell.openPath(dataDir()));
+ipcMain.handle('app:openDataDir', () => { ensureDirs(); return shell.openPath(projDir()); });
 
-ipcMain.handle('projects:list', () => {
-  ensureDirs();
-  const out = [];
-  for (const f of fs.readdirSync(projDir())) {
-    if (!f.endsWith('.cronos')) continue;
-    try {
-      const p = JSON.parse(fs.readFileSync(path.join(projDir(), f), 'utf8'));
-      out.push({ id: p.id, name: p.name, kind: p.kind, start: p.start, updated: p.updated, summary: p.summary || null });
-    } catch { /* arquivo corrompido: ignora */ }
+ipcMain.handle('folder:get', () => projDir());
+
+ipcMain.handle('folder:choose', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Escolha a pasta onde os projetos serão salvos',
+    defaultPath: projDir(),
+    buttonLabel: 'Usar esta pasta',
+    properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const dest = r.filePaths[0];
+  const from = projDir();
+  if (path.resolve(dest) === path.resolve(from)) return dest;
+  fs.mkdirSync(dest, { recursive: true });
+  // leva os projetos atuais para a pasta nova (sem apagar os da pasta antiga)
+  const there = new Set();
+  for (const f of fs.readdirSync(dest)) {
+    if (!f.toLowerCase().endsWith('.cronos')) continue;
+    try { there.add(JSON.parse(fs.readFileSync(path.join(dest, f), 'utf8')).id); } catch { /* ignora */ }
   }
-  return out;
+  scanProjects();
+  for (const [id, f] of fileOf) {
+    if (!there.has(id)) fs.copyFileSync(path.join(from, f), path.join(dest, f));
+  }
+  loadCfg().projDir = dest;
+  saveCfg();
+  scanProjects();
+  return dest;
 });
 
+ipcMain.handle('projects:list', () => scanProjects());
+
 ipcMain.handle('projects:load', (_e, id) => {
-  const f = path.join(projDir(), safeId(id) + '.cronos');
-  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+  if (!fileOf.has(id)) scanProjects();
+  const f = fileOf.get(id);
+  return f ? JSON.parse(fs.readFileSync(path.join(projDir(), f), 'utf8')) : null;
 });
 
 ipcMain.handle('projects:save', (_e, project) => {
   ensureDirs();
-  const f = path.join(projDir(), safeId(project.id) + '.cronos');
-  const tmp = f + '.tmp';
+  if (!fileOf.has(project.id)) scanProjects();
+  const old = fileOf.get(project.id);
+  const target = fileNameFor(project);
+  const full = path.join(projDir(), target);
+  const tmp = full + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(project, null, 1), 'utf8');
-  fs.renameSync(tmp, f);
+  fs.renameSync(tmp, full);
+  if (old && old !== target) { try { fs.unlinkSync(path.join(projDir(), old)); } catch { /* já não existe */ } }
+  fileOf.set(project.id, target);
   return true;
 });
 
 ipcMain.handle('projects:remove', (_e, id) => {
-  const f = path.join(projDir(), safeId(id) + '.cronos');
-  if (fs.existsSync(f)) fs.renameSync(f, path.join(trashDir(), safeId(id) + '-' + Date.now() + '.cronos'));
+  if (!fileOf.has(id)) scanProjects();
+  const f = fileOf.get(id);
+  if (f) {
+    fs.mkdirSync(trashDir(), { recursive: true });
+    fs.renameSync(path.join(projDir(), f), path.join(trashDir(), f.replace(/\.cronos$/i, '') + ' - ' + Date.now() + '.cronos'));
+    fileOf.delete(id);
+  }
   return true;
 });
 

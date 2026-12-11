@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('api', {
   pendingFile: () => ipcRenderer.invoke('app:pendingFile'),
   setTheme: (t) => ipcRenderer.invoke('app:theme', t),
   openDataDir: () => ipcRenderer.invoke('app:openDataDir'),
+  getFolder: () => ipcRenderer.invoke('folder:get'),
+  chooseFolder: () => ipcRenderer.invoke('folder:choose'),
   list: () => ipcRenderer.invoke('projects:list'),
   load: (id) => ipcRenderer.invoke('projects:load', id),
   save: (p) => ipcRenderer.invoke('projects:save', p),
